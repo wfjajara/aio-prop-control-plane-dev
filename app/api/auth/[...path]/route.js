@@ -2,14 +2,33 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const AUTH_BASE = "https://ep-odd-queen-ac6cph0i.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth";
+const AUTH_ORIGIN = new URL(AUTH_BASE).origin;
 
 function passthroughHeaders(request) {
   const headers = new Headers();
-  for (const name of ["content-type", "accept", "cookie", "authorization", "origin", "user-agent"]) {
+  for (const name of ["content-type", "accept", "cookie", "authorization", "user-agent"]) {
     const value = request.headers.get(name);
     if (value) headers.set(name, value);
   }
   return headers;
+}
+
+function validateBrowserOrigin(request) {
+  const origin = request.headers.get("origin");
+  if (!origin) return { ok: true, origin: null };
+
+  let requestOrigin;
+  try {
+    requestOrigin = new URL(request.url).origin;
+  } catch {
+    return { ok: false, reason: "INVALID_REQUEST_URL" };
+  }
+
+  if (origin !== requestOrigin) {
+    return { ok: false, reason: "CROSS_ORIGIN_AUTH_REQUEST_BLOCKED" };
+  }
+
+  return { ok: true, origin };
 }
 
 async function proxy(request, params) {
@@ -17,9 +36,23 @@ async function proxy(request, params) {
   const incoming = new URL(request.url);
   const target = `${AUTH_BASE}/${path}${incoming.search}`;
   const method = request.method.toUpperCase();
+  const browserOrigin = validateBrowserOrigin(request);
+
+  if (!browserOrigin.ok) {
+    return Response.json(
+      { status: "AUTH_ORIGIN_REJECTED", fail_closed: true, reason: browserOrigin.reason },
+      { status: 403, headers: { "cache-control": "no-store", "x-aio-auth-route": "neon-auth-preview-v2" } }
+    );
+  }
+
   const headers = passthroughHeaders(request);
+  // The browser is authenticated against this same-origin proxy. After the
+  // same-origin check above, present the canonical Neon Auth origin upstream
+  // so Better Auth performs its CSRF/origin validation against its own host.
+  if (browserOrigin.origin) headers.set("origin", AUTH_ORIGIN);
+
   let body;
-  if (!['GET','HEAD'].includes(method)) body = await request.arrayBuffer();
+  if (!["GET", "HEAD"].includes(method)) body = await request.arrayBuffer();
 
   try {
     const upstream = await fetch(target, {
@@ -39,10 +72,13 @@ async function proxy(request, params) {
       : (upstream.headers.get("set-cookie") ? [upstream.headers.get("set-cookie")] : []);
     for (const cookie of cookies) outHeaders.append("set-cookie", cookie);
     outHeaders.set("cache-control", "no-store");
-    outHeaders.set("x-aio-auth-route", "neon-auth-preview-v1");
+    outHeaders.set("x-aio-auth-route", "neon-auth-preview-v2");
     return new Response(await upstream.arrayBuffer(), { status: upstream.status, headers: outHeaders });
   } catch (error) {
-    return Response.json({ status: "AUTH_SERVICE_UNAVAILABLE", fail_closed: true, reason: String(error?.message || error) }, { status: 503, headers: { "cache-control": "no-store" } });
+    return Response.json(
+      { status: "AUTH_SERVICE_UNAVAILABLE", fail_closed: true, reason: String(error?.message || error) },
+      { status: 503, headers: { "cache-control": "no-store", "x-aio-auth-route": "neon-auth-preview-v2" } }
+    );
   }
 }
 
