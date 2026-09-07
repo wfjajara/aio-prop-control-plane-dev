@@ -13,7 +13,7 @@ permissions:
 jobs:
   prc-wave1-browser-e2e:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,7 +29,8 @@ jobs:
           npx playwright install --with-deps chromium
       - name: Build
         run: npm run build
-      - name: Start production-equivalent server
+      - name: Start production-equivalent server for PR gate
+        if: github.event_name != 'push'
         run: |
           VERCEL_ENV=production PORT=3000 npm start > /tmp/aio-prc-wave1.log 2>&1 &
           echo $! > /tmp/aio-prc-wave1.pid
@@ -39,10 +40,38 @@ jobs:
           done
           cat /tmp/aio-prc-wave1.log
           exit 1
-      - name: Run browser E2E + 10-sample canary
+      - name: Run PR browser E2E + 10-sample canary
+        if: github.event_name != 'push'
         env:
           AIO_E2E_BASE_URL: http://localhost:3000
         run: node scripts/prc-wave1-browser-e2e.mjs
-      - name: Print server log on failure
-        if: failure()
+      - name: Wait for exact production commit and canary
+        if: github.event_name == 'push'
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+          PROD_URL: https://aio-prop-control-plane-dev.vercel.app
+        run: |
+          node - <<'NODE'
+          const expected=process.env.EXPECTED_SHA;
+          const base=process.env.PROD_URL;
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          for(let i=0;i<60;i++){
+            try{
+              const r=await fetch(base+'/api/ops/canary?samples=10',{cache:'no-store'});
+              const d=await r.json();
+              console.log('production poll',i+1,r.status,d.status,d.commit_sha,d.p95_ms);
+              if(r.ok&&d.status==='CANARY_PASS'&&d.commit_sha===expected) process.exit(0);
+            }catch(e){console.log('production poll error',String(e));}
+            await sleep(5000);
+          }
+          console.error('Exact production commit did not reach CANARY_PASS in time');
+          process.exit(1);
+          NODE
+      - name: Run real production browser E2E + canary
+        if: github.event_name == 'push'
+        env:
+          AIO_E2E_BASE_URL: https://aio-prop-control-plane-dev.vercel.app
+        run: node scripts/prc-wave1-browser-e2e.mjs
+      - name: Print local server log on failure
+        if: failure() && github.event_name != 'push'
         run: cat /tmp/aio-prc-wave1.log || true
