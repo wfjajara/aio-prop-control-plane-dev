@@ -10,19 +10,8 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
-function fixturePassword(slot) {
-  return `P4G!${crypto.createHash('sha256').update(`aio-prod-safe-20260907-${slot}`).digest('base64url').slice(0, 26)}a1`;
-}
-
 function rec(value) {
   return Array.isArray(value) ? value[0] : value;
-}
-
-async function parseResponse(res) {
-  const text = await res.text();
-  let data = text;
-  try { data = JSON.parse(text); } catch {}
-  return { ok: res.ok, status: res.status, data, text };
 }
 
 async function openFixture(browser, slot, tenant) {
@@ -40,13 +29,64 @@ async function openFixture(browser, slot, tenant) {
     }
   });
 
-  const email = `aio-prod-safe-${slot.toLowerCase()}-20260907-closure@example.test`;
-  const password = fixturePassword(slot);
+  const nonce = `${Date.now()}-${crypto.randomBytes(5).toString('hex')}`;
+  const email = `aio-prc-w1-${slot.toLowerCase()}-${nonce}@example.com`;
+  const password = `P4G!${crypto.randomBytes(18).toString('base64url')}a1`;
   await page.goto(`${BASE}/auth-bridge`, { waitUntil: 'domcontentloaded', timeout: 120000 });
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Senha').fill(password);
-  await page.getByRole('button', { name: 'Entrar' }).click();
 
+  const setup = await page.evaluate(async ({ email, password, slot, tenant }) => {
+    async function parse(res) {
+      const text = await res.text();
+      let data = text;
+      try { data = JSON.parse(text); } catch {}
+      return { ok: res.ok, status: res.status, data, text };
+    }
+
+    const signup = await parse(await fetch('/api/auth/sign-up/email', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: `PRC Wave1 Fixture ${slot}`, email, password })
+    }));
+    if (!signup.ok) return { ok: false, step: 'signup', signup };
+
+    let token = null;
+    const tokenResponse = await fetch('/api/auth/token', {
+      method: 'GET', credentials: 'include', headers: { accept: 'application/json' }, cache: 'no-store'
+    });
+    const tokenText = await tokenResponse.text();
+    try { token = JSON.parse(tokenText)?.token || null; } catch {}
+    if (!token) {
+      const sessionResponse = await fetch('/api/auth/get-session', {
+        method: 'GET', credentials: 'include', headers: { accept: 'application/json' }, cache: 'no-store'
+      });
+      token = sessionResponse.headers.get('set-auth-jwt');
+    }
+    if (!token) return { ok: false, step: 'token', token_status: tokenResponse.status, token_text: tokenText.slice(0, 220) };
+
+    const bind = await parse(await fetch('/api/a2/preview_test_bind_tenant', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        authorization: `Bearer ${token}`,
+        'content-type': 'application/json',
+        prefer: 'return=representation'
+      },
+      body: JSON.stringify({ p_slot: slot })
+    }));
+    if (!bind.ok) return { ok: false, step: 'bind', bind };
+
+    const session = await parse(await fetch('/api/a2-session/session_context', {
+      method: 'POST', credentials: 'include', cache: 'no-store'
+    }));
+    const memberships = Array.isArray(session.data?.memberships) ? session.data.memberships : [];
+    const tenantBound = memberships.some((m) => String(m.tenant_id) === tenant);
+    return { ok: session.ok && session.data?.authenticated === true && tenantBound, step: 'session', session, memberships, tenantBound };
+  }, { email, password, slot, tenant });
+
+  assert(setup.ok, `FIXTURE_${slot}_SETUP_FAILED ${JSON.stringify(setup)}`);
+
+  await page.reload({ waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.waitForFunction((expectedTenant) => {
     const text = document.body.innerText || '';
     return text.includes('AUTHENTICATED') && text.includes(expectedTenant);
