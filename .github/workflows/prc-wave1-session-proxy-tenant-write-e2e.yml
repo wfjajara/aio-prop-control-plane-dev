@@ -3,7 +3,7 @@ name: PRC Wave1 Session Proxy Tenant Write E2E
 on:
   push:
     branches:
-      - prc-wave1-session-proxy-verify
+      - development
     paths:
       - 'scripts/prc-wave1-session-proxy-tenant-write-e2e.mjs'
       - '.github/workflows/prc-wave1-session-proxy-tenant-write-e2e.yml'
