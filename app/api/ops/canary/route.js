@@ -101,7 +101,7 @@ export async function GET(request) {
     max_ms: latencies.length ? Math.max(...latencies) : null,
     slo: SLO,
     correlation_id: correlationId,
-    commit_sha: process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || null,
+    commit_sha: process.env.VERCEL_GIT_COMMIT_SHA || process.env.AIO_COMMIT_SHA || process.env.GITHUB_SHA || null,
     deployment_id: process.env.VERCEL_DEPLOYMENT_ID || 'LOCAL_PRODUCTION_EQUIVALENT',
     checked_at: new Date().toISOString(),
     checks: rows
