@@ -23,6 +23,8 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
       - name: Static security, RBAC and rate-limit gate
         run: node scripts/governance-wave-b-static-gate.mjs | tee /tmp/governance-wave-b-static.log
+      - name: Session-isolation and abuse rate-limit gate
+        run: node scripts/rate-limit-session-isolation-test.mjs | tee /tmp/governance-wave-b-rate-limit.log
       - name: Production build
         run: npm run build
       - name: Start production-equivalent server
@@ -49,6 +51,7 @@ jobs:
         run: |
           mkdir -p /tmp/governance-wave-b-evidence
           cp /tmp/governance-wave-b-static.log /tmp/governance-wave-b-evidence/ 2>/dev/null || true
+          cp /tmp/governance-wave-b-rate-limit.log /tmp/governance-wave-b-evidence/ 2>/dev/null || true
           cp /tmp/governance-wave-b-headers.txt /tmp/governance-wave-b-evidence/ 2>/dev/null || true
           cp /tmp/governance-wave-b-server.log /tmp/governance-wave-b-evidence/ 2>/dev/null || true
           printf '%s\n' "event=${GITHUB_EVENT_NAME}" "sha=${GITHUB_SHA}" "ref=${GITHUB_REF}" > /tmp/governance-wave-b-evidence/meta.txt
