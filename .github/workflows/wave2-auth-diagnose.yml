@@ -1,0 +1,38 @@
+name: Wave2 Auth Diagnose
+
+on:
+  push:
+    branches:
+      - pc-wave2-frontend-cutover-v1
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  auth-diagnose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm install
+      - run: |
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - run: npm run build
+      - name: Start local preview-equivalent
+        run: |
+          VERCEL_ENV=preview PORT=3000 npm start > /tmp/aio-wave2-diag.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health/live >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/aio-wave2-diag.log
+          exit 1
+      - name: Diagnose claims and tenant bind
+        env:
+          AIO_E2E_BASE_URL: http://localhost:3000
+        run: node scripts/wave2-auth-diagnose.mjs

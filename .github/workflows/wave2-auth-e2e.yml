@@ -1,0 +1,51 @@
+name: Wave2 Auth E2E
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - pc-wave2-frontend-cutover-v1
+    paths:
+      - '.github/workflows/wave2-auth-e2e.yml'
+      - 'app/api/wave2-auth-closure/**'
+      - 'app/api/auth/**'
+      - 'app/api/a2/**'
+      - 'app/page.js'
+      - 'package.json'
+
+jobs:
+  auth-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VERCEL_ENV: preview
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm install
+      - name: Production dependency security gate
+        run: |
+          npm ls next --depth=0
+          npm audit --omit=dev --audit-level=high
+      - run: npm run build
+      - name: Start staging app
+        run: |
+          npm start > /tmp/aio-wave2-next.log 2>&1 &
+          echo $! > /tmp/aio-wave2-next.pid
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3000/api/health/live >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/aio-wave2-next.log
+          exit 1
+      - name: Execute governed Wave2 auth closure
+        run: |
+          status=$(curl -sS -o /tmp/wave2-result.json -w '%{http_code}' http://127.0.0.1:3000/api/wave2-auth-closure)
+          cat /tmp/wave2-result.json
+          test "$status" = "200"
+          node -e 'const fs=require("fs"); const r=JSON.parse(fs.readFileSync("/tmp/wave2-result.json","utf8")); const gates=r.gates||{}; const ok=r.status==="PC_WAVE2_AUTH_CLOSURE_4_OF_4_PASS" && r.sessions?.distinct===true && r.sessions?.count===2 && r.tenant_bind?.a===true && r.tenant_bind?.b===true && Object.values(gates).length===4 && Object.values(gates).every(Boolean) && r.fail_closed===false && r.a3==="NOT_STARTED"; if(!ok){console.error("WAVE2_E2E_ASSERTION_FAILED",r); process.exit(1)} console.log("WAVE2_E2E_ASSERTION_PASS", JSON.stringify({status:r.status,run_id:r.run_id,gates:r.gates,sessions:r.sessions,tenant_bind:r.tenant_bind,a3:r.a3}))'
+      - name: Show app log on failure
+        if: failure()
+        run: cat /tmp/aio-wave2-next.log || true
