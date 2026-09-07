@@ -4,10 +4,11 @@ import { enforceRateLimit, rateLimitResponse } from '../../../../lib/rate-limit.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const AUTH_BASE = "https://ep-odd-queen-ac6cph0i.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth";
+const AUTH_BASE = process.env.NEON_AUTH_BASE_URL || "https://ep-odd-queen-ac6cph0i.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth";
 const DATA_API_URL = process.env.NEON_DATA_API_URL || "https://ep-odd-queen-ac6cph0i.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1";
 const GET_RESOURCES = new Set(["capability_contracts", "api_contract_registry", "decision_pro_entitlements"]);
 const RPC_RESOURCES = new Set(["session_context", "cockpit_profile_get", "cockpit_profile_put", "passport_append", "outcome_append", "lifecycle_append"]);
+if (process.env.AIO_GOVERNANCE_TEST_MODE === '1') RPC_RESOURCES.add('preview_test_bind_tenant');
 
 function headers(extra = {}) {
   return {
@@ -111,7 +112,7 @@ async function forward(request, resource, method) {
   }
 
   const bodyText = method === "POST" ? await request.text() : "";
-  if (method === "POST") {
+  if (method === "POST" && resource !== 'preview_test_bind_tenant') {
     const tenant = tenantFromPayload(bodyText);
     if (tenant) {
       const memberships = await contextRows(auth.jwt);
