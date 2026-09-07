@@ -6,7 +6,9 @@ on:
       - development
     paths:
       - 'lib/zcp/**'
+      - 'lib/jarvis/**'
       - 'scripts/zcp-production-gate.mjs'
+      - 'docs/contracts/jarvis-executive-explanation-layer.md'
       - '.github/workflows/zcp-production-gate.yml'
   workflow_dispatch:
 
