@@ -8,6 +8,9 @@
   function safeParse(value, fallback) { try { return JSON.parse(value); } catch (_) { return fallback; } }
   function localGet(key) { try { return safeParse(localStorage.getItem(LOCAL_PREFIX + key), null); } catch (_) { return null; } }
   function localSet(key, value) { try { localStorage.setItem(LOCAL_PREFIX + key, JSON.stringify(value)); return true; } catch (_) { return false; } }
+  function fallbackEligible(remote) {
+    return !!remote && [0, 401, 408, 424, 502, 503, 504].includes(Number(remote.status));
+  }
 
   function createClient(options) {
     const config = Object.assign({ baseUrl: DEFAULT_BASE, getAccessToken: null }, options || {});
@@ -53,6 +56,7 @@
     async function getCockpitProfile(tenantId, profileKey) {
       const remote = await request("cockpit_profile_get", "POST", { p_tenant_id: tenantId, p_profile_key: profileKey });
       if (remote.ok) return Object.assign(remote, { persistence: "REMOTE" });
+      if (!fallbackEligible(remote)) return Object.assign(remote, { persistence: "NONE", unsynced: false, fail_closed: true });
       return { ok: true, status: remote.status, persistence: "LOCAL_ONLY", unsynced: true, fail_closed: true, data: localGet("cockpit." + profileKey), remote_error: remote };
     }
 
@@ -64,25 +68,32 @@
         p_expected_version: expectedVersion == null ? null : expectedVersion
       });
       if (remote.ok) return Object.assign(remote, { persistence: "REMOTE" });
+      if (!fallbackEligible(remote)) return Object.assign(remote, { persistence: "NONE", unsynced: false, fail_closed: true });
       const localRecord = { profile, expected_version: expectedVersion == null ? null : expectedVersion, saved_at: now(), sync_state: "LOCAL_ONLY_UNSYNCED" };
       localSet("cockpit." + profileKey, localRecord);
       return { ok: true, status: remote.status, persistence: "LOCAL_ONLY", unsynced: true, fail_closed: true, data: localRecord, remote_error: remote };
     }
 
-    async function appendLocalFirst(kind, resource, tenantId, rpcPayload, semanticPayload) {
+    function saveLocalEvent(kind, tenantId, semanticPayload) {
       const event = Object.assign({}, semanticPayload, { tenant_id: tenantId, local_recorded_at: now(), sync_state: "LOCAL_ONLY_UNSYNCED" });
       const key = kind + ".events";
       const list = localGet(key) || [];
       list.push(event);
       localSet(key, list);
+      return event;
+    }
+
+    async function appendWithFallback(kind, resource, tenantId, rpcPayload, semanticPayload) {
       const remote = await request(resource, "POST", rpcPayload);
-      if (remote.ok) return Object.assign(remote, { persistence: "REMOTE", local_shadow: event });
+      if (remote.ok) return Object.assign(remote, { persistence: "REMOTE", unsynced: false });
+      if (!fallbackEligible(remote)) return Object.assign(remote, { persistence: "NONE", unsynced: false, fail_closed: true });
+      const event = saveLocalEvent(kind, tenantId, semanticPayload);
       return { ok: true, status: remote.status, persistence: "LOCAL_ONLY", unsynced: true, fail_closed: true, data: event, remote_error: remote };
     }
 
     function appendDecisionPassport(tenantId, payload) {
       const p = payload || {};
-      return appendLocalFirst("passport", "passport_append", tenantId, {
+      return appendWithFallback("passport", "passport_append", tenantId, {
         p_tenant_id: tenantId,
         p_firm_id: p.firm_id || null,
         p_program_id: p.program_id || null,
@@ -95,7 +106,7 @@
 
     function appendOutcome(tenantId, payload) {
       const p = payload || {};
-      return appendLocalFirst("outcome", "outcome_append", tenantId, {
+      return appendWithFallback("outcome", "outcome_append", tenantId, {
         p_tenant_id: tenantId,
         p_firm_id: p.firm_id || null,
         p_program_id: p.program_id || null,
@@ -107,7 +118,7 @@
 
     function appendLifecycle(tenantId, payload) {
       const p = payload || {};
-      return appendLocalFirst("lifecycle", "lifecycle_append", tenantId, {
+      return appendWithFallback("lifecycle", "lifecycle_append", tenantId, {
         p_tenant_id: tenantId,
         p_firm_id: p.firm_id || null,
         p_program_id: p.program_id || null,
@@ -125,7 +136,7 @@
     }
 
     return {
-      version: "A2-FRONTEND-CUTOVER-v1",
+      version: "A2-FRONTEND-CUTOVER-v1.1",
       status,
       getCockpitProfile,
       putCockpitProfile,
@@ -137,5 +148,5 @@
     };
   }
 
-  global.AIOPropA2 = { createClient, version: "A2-FRONTEND-CUTOVER-v1" };
+  global.AIOPropA2 = { createClient, version: "A2-FRONTEND-CUTOVER-v1.1" };
 })(window);
