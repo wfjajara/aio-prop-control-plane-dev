@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { enforceRateLimit, rateLimitResponse } from '../../../../lib/rate-limit.js';
 
 export const runtime = "nodejs";
@@ -18,6 +19,12 @@ function headers(extra = {}) {
 
 function json(body, status = 200, extra = {}) {
   return new Response(JSON.stringify(body), { status, headers: headers(extra) });
+}
+
+function sessionSubject(request) {
+  const cookie = request.headers.get("cookie") || "";
+  if (!cookie) return "unauthenticated";
+  return `session:${crypto.createHash("sha256").update(cookie).digest("hex").slice(0, 32)}`;
 }
 
 async function sessionJwt(request) {
@@ -79,19 +86,28 @@ function tenantFromPayload(text) {
 }
 
 async function forward(request, resource, method) {
-  const limit = enforceRateLimit(request, {
-    namespace: `a2-session:${method}:${resource || 'unknown'}`,
+  const routeNamespace = `${method}:${resource || 'unknown'}`;
+  const ipLimit = enforceRateLimit(request, {
+    namespace: `a2-session-ip:${routeNamespace}`,
     limit: method === "GET" ? 120 : 60,
     windowMs: 60_000
   });
-  if (!limit.allowed) return rateLimitResponse(limit);
+  if (!ipLimit.allowed) return rateLimitResponse(ipLimit);
+
+  const perSessionLimit = enforceRateLimit(request, {
+    namespace: `a2-session-subject:${routeNamespace}`,
+    subject: sessionSubject(request),
+    limit: method === "GET" ? 60 : 30,
+    windowMs: 60_000
+  });
+  if (!perSessionLimit.allowed) return rateLimitResponse(perSessionLimit);
 
   const auth = await sessionJwt(request);
-  if (!auth.ok) return json({ status: auth.status === 503 ? "AUTH_SERVICE_UNAVAILABLE" : "AUTH_REQUIRED", fail_closed: true, reason: auth.reason }, auth.status, limit.headers);
+  if (!auth.ok) return json({ status: auth.status === 503 ? "AUTH_SERVICE_UNAVAILABLE" : "AUTH_REQUIRED", fail_closed: true, reason: auth.reason }, auth.status, perSessionLimit.headers);
 
   if (resource === "session_context") {
     const rows = await contextRows(auth.jwt);
-    return json({ status: rows.length ? "AUTHENTICATED" : "NO_TENANT_MEMBERSHIP", authenticated: true, memberships: rows, fail_closed: !rows.length }, rows.length ? 200 : 403, limit.headers);
+    return json({ status: rows.length ? "AUTHENTICATED" : "NO_TENANT_MEMBERSHIP", authenticated: true, memberships: rows, fail_closed: !rows.length }, rows.length ? 200 : 403, perSessionLimit.headers);
   }
 
   const bodyText = method === "POST" ? await request.text() : "";
@@ -100,7 +116,7 @@ async function forward(request, resource, method) {
     if (tenant) {
       const memberships = await contextRows(auth.jwt);
       const allowed = memberships.some((m) => String(m.tenant_id) === tenant);
-      if (!allowed) return json({ status: "TENANT_MEMBERSHIP_REQUIRED", fail_closed: true, tenant_id: tenant }, 403, limit.headers);
+      if (!allowed) return json({ status: "TENANT_MEMBERSHIP_REQUIRED", fail_closed: true, tenant_id: tenant }, 403, perSessionLimit.headers);
     }
   }
 
@@ -110,10 +126,10 @@ async function forward(request, resource, method) {
     const text = await result.upstream.text();
     return new Response(text || JSON.stringify({ status: result.upstream.ok ? "OK" : "UPSTREAM_ERROR" }), {
       status: result.upstream.status,
-      headers: headers({ "x-aio-a2-session-proxy": "http-only-session-v1", ...limit.headers })
+      headers: headers({ "x-aio-a2-session-proxy": "http-only-session-v1", ...perSessionLimit.headers })
     });
   } catch (error) {
-    return json({ status: "BACKEND_UNAVAILABLE", fail_closed: true, resource, reason: String(error?.message || error) }, 503, limit.headers);
+    return json({ status: "BACKEND_UNAVAILABLE", fail_closed: true, resource, reason: String(error?.message || error) }, 503, perSessionLimit.headers);
   }
 }
 
