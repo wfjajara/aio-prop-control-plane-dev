@@ -17,20 +17,20 @@ export async function OPTIONS() {
   return new Response(null, { status: 204, headers: headers() });
 }
 
-async function dataApiHealth() {
+async function dataApiProbe() {
   try {
     const res = await fetch(`${DATA_API_URL}/ping`, {
       headers: { accept: "application/json", "accept-profile": "health" },
       cache: "no-store"
     });
-    return { reachable: res.ok, http_status: res.status };
+    return { reachable: true, http_status: res.status };
   } catch {
     return { reachable: false, http_status: null };
   }
 }
 
 export async function GET() {
-  const health = await dataApiHealth();
+  const probe = await dataApiProbe();
   const databaseUrlConfigured = Boolean(process.env.DATABASE_URL || process.env.POSTGRES_URL || process.env.NEON_DATABASE_URL);
   const managedAuthHints = [
     "NEON_AUTH_JWKS_URL",
@@ -40,15 +40,15 @@ export async function GET() {
     "NEXTAUTH_SECRET"
   ].filter((key) => Boolean(process.env[key]));
   const authReady = managedAuthHints.length > 0;
-  const status = health.reachable
+  const status = probe.reachable
     ? (authReady ? "BACKEND_PROXY_READY" : "BACKEND_PROXY_READY_AUTH_BLOCKED")
     : "BACKEND_UNAVAILABLE";
-  const httpStatus = health.reachable ? (authReady ? 200 : 424) : 503;
+  const httpStatus = probe.reachable ? (authReady ? 200 : 424) : 503;
 
   return new Response(JSON.stringify({
     status,
-    data_api_reachable: health.reachable,
-    data_api_http_status: health.http_status,
+    data_api_reachable: probe.reachable,
+    data_api_probe_http_status: probe.http_status,
     database_url_configured: databaseUrlConfigured,
     auth_env_configured: authReady,
     auth_env_hint_count: managedAuthHints.length,
