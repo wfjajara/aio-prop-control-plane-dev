@@ -1,3 +1,5 @@
+import { enforceRateLimit, rateLimitResponse } from '../../../../lib/rate-limit.js';
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -36,8 +38,14 @@ async function proxy(request, params) {
   const incoming = new URL(request.url);
   const target = `${AUTH_BASE}/${path}${incoming.search}`;
   const method = request.method.toUpperCase();
-  const browserOrigin = validateBrowserOrigin(request);
+  const limit = enforceRateLimit(request, {
+    namespace: `auth:${method}:${path || 'root'}`,
+    limit: ["GET", "HEAD"].includes(method) ? 120 : 30,
+    windowMs: 60_000
+  });
+  if (!limit.allowed) return rateLimitResponse(limit);
 
+  const browserOrigin = validateBrowserOrigin(request);
   if (!browserOrigin.ok) {
     return Response.json(
       { status: "AUTH_ORIGIN_REJECTED", fail_closed: true, reason: browserOrigin.reason },
@@ -46,9 +54,6 @@ async function proxy(request, params) {
   }
 
   const headers = passthroughHeaders(request);
-  // The browser is authenticated against this same-origin proxy. After the
-  // same-origin check above, present the canonical Neon Auth origin upstream
-  // so Better Auth performs its CSRF/origin validation against its own host.
   if (browserOrigin.origin) headers.set("origin", AUTH_ORIGIN);
 
   let body;
@@ -73,6 +78,7 @@ async function proxy(request, params) {
     for (const cookie of cookies) outHeaders.append("set-cookie", cookie);
     outHeaders.set("cache-control", "no-store");
     outHeaders.set("x-aio-auth-route", "neon-auth-preview-v2");
+    for (const [name, value] of Object.entries(limit.headers)) outHeaders.set(name, value);
     return new Response(await upstream.arrayBuffer(), { status: upstream.status, headers: outHeaders });
   } catch (error) {
     return Response.json(
