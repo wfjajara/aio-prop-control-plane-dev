@@ -127,7 +127,7 @@ export default function AuthBridgePage() {
     }
     window.addEventListener('message', onMessage);
     return () => { clearInterval(timer); window.removeEventListener('message', onMessage); };
-  }, [status, tenant, memberships]);
+  }, [status, tenant]);
 
   const authenticated = status === 'AUTHENTICATED' || status === 'NO_TENANT_MEMBERSHIP';
   return <main style={{maxWidth:720,margin:'48px auto',padding:24,fontFamily:'Inter,system-ui,sans-serif',color:'#eaf4f3',background:'#0b1316',border:'1px solid #26363b',borderRadius:18}}>
