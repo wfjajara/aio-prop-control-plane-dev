@@ -14,6 +14,7 @@ env:
   AIO_GOVERNANCE_TEST_MODE: '1'
   AIO_E2E_BASE_URL: http://localhost:3000
   AIO_ALERT_WEBHOOK_URL: http://127.0.0.1:4100/alerts
+  AIO_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   governance-wave-c:
@@ -23,7 +24,14 @@ jobs:
       - name: Checkout exact PR head
         uses: actions/checkout@v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
+
+      - name: Verify checkout identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${AIO_COMMIT_SHA}"
+          printf '%s\n' "GOVERNANCE_WAVE_C_EXACT_HEAD=${AIO_COMMIT_SHA}"
 
       - name: Setup Node
         uses: actions/setup-node@v4
@@ -71,11 +79,11 @@ jobs:
           node - <<'NODE' | tee /tmp/wave-c-normal-canary.log
           const r = await fetch('http://localhost:3000/api/ops/canary?samples=10', { cache:'no-store' });
           const d = await r.json();
-          if (!r.ok || d.status !== 'CANARY_PASS' || d.synthetic_breach !== false) {
+          if (!r.ok || d.status !== 'CANARY_PASS' || d.synthetic_breach !== false || d.commit_sha !== process.env.AIO_COMMIT_SHA) {
             console.error(JSON.stringify(d));
             process.exit(1);
           }
-          console.log(JSON.stringify({ status:'GOVERNANCE_WAVE_C_NORMAL_CANARY_PASS', availability_pct:d.availability_pct, error_rate_pct:d.error_rate_pct, p95_ms:d.p95_ms, correlation_id:d.correlation_id }));
+          console.log(JSON.stringify({ status:'GOVERNANCE_WAVE_C_NORMAL_CANARY_PASS', availability_pct:d.availability_pct, error_rate_pct:d.error_rate_pct, p95_ms:d.p95_ms, correlation_id:d.correlation_id, commit_sha:d.commit_sha }));
           NODE
 
       - name: Collect evidence
@@ -88,7 +96,7 @@ jobs:
           cp /tmp/wave-c-normal-canary.log /tmp/governance-wave-c-evidence/ 2>/dev/null || true
           cp /tmp/wave-c-server.log /tmp/governance-wave-c-evidence/ 2>/dev/null || true
           cp package-lock.json /tmp/governance-wave-c-evidence/ 2>/dev/null || true
-          printf '%s\n' "event=${GITHUB_EVENT_NAME}" "sha=${GITHUB_SHA}" "isolated_auth=${NEON_AUTH_BASE_URL}" "isolated_data_api=${NEON_DATA_API_URL}" > /tmp/governance-wave-c-evidence/meta.txt
+          printf '%s\n' "event=${GITHUB_EVENT_NAME}" "head_sha=${AIO_COMMIT_SHA}" "checkout_sha=$(git rev-parse HEAD)" "github_merge_sha=${GITHUB_SHA}" "isolated_auth=${NEON_AUTH_BASE_URL}" "isolated_data_api=${NEON_DATA_API_URL}" > /tmp/governance-wave-c-evidence/meta.txt
 
       - name: Upload Wave C evidence
         if: always()
