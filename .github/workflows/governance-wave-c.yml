@@ -1,0 +1,100 @@
+name: Governance Wave C Controls
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NEON_AUTH_BASE_URL: https://ep-winter-morning-acam5jxe.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth
+  NEON_DATA_API_URL: https://ep-winter-morning-acam5jxe.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1
+  AIO_GOVERNANCE_TEST_MODE: '1'
+  AIO_E2E_BASE_URL: http://localhost:3000
+  AIO_ALERT_WEBHOOK_URL: http://127.0.0.1:4100/alerts
+
+jobs:
+  governance-wave-c:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Generate deterministic lock candidate
+        run: npm install --package-lock-only --ignore-scripts --no-fund --no-audit
+
+      - name: Upload lock candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: wave-c-package-lock-${{ github.run_id }}
+          path: package-lock.json
+          retention-days: 7
+
+      - name: Install exactly from lock candidate
+        run: npm ci --ignore-scripts --no-fund
+
+      - name: Production dependency SCA gate
+        run: npm audit --omit=dev --audit-level=high
+
+      - name: Production build
+        run: npm run build
+
+      - name: Full repo history build and client secret scan
+        run: node scripts/governance-wave-c-secret-scan.mjs | tee /tmp/wave-c-secret-scan.log
+
+      - name: Start isolated production-equivalent server
+        run: |
+          VERCEL_ENV=production PORT=3000 npm start > /tmp/wave-c-server.log 2>&1 &
+          echo $! > /tmp/wave-c-server.pid
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health/live >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/wave-c-server.log
+          exit 1
+
+      - name: CSRF session fixation and tenant-isolation negative tests
+        run: node scripts/governance-wave-c-auth-tenant-negative.mjs | tee /tmp/wave-c-auth-tenant.log
+
+      - name: Synthetic SLO alert and paging test-fire
+        run: node scripts/governance-wave-c-incident-test.mjs | tee /tmp/wave-c-incident.log
+
+      - name: Normal canary remains healthy
+        run: |
+          node - <<'NODE' | tee /tmp/wave-c-normal-canary.log
+          const r = await fetch('http://localhost:3000/api/ops/canary?samples=10', { cache:'no-store' });
+          const d = await r.json();
+          if (!r.ok || d.status !== 'CANARY_PASS' || d.synthetic_breach !== false) {
+            console.error(JSON.stringify(d));
+            process.exit(1);
+          }
+          console.log(JSON.stringify({ status:'GOVERNANCE_WAVE_C_NORMAL_CANARY_PASS', availability_pct:d.availability_pct, error_rate_pct:d.error_rate_pct, p95_ms:d.p95_ms, correlation_id:d.correlation_id }));
+          NODE
+
+      - name: Collect evidence
+        if: always()
+        run: |
+          mkdir -p /tmp/governance-wave-c-evidence
+          cp /tmp/wave-c-secret-scan.log /tmp/governance-wave-c-evidence/ 2>/dev/null || true
+          cp /tmp/wave-c-auth-tenant.log /tmp/governance-wave-c-evidence/ 2>/dev/null || true
+          cp /tmp/wave-c-incident.log /tmp/governance-wave-c-evidence/ 2>/dev/null || true
+          cp /tmp/wave-c-normal-canary.log /tmp/governance-wave-c-evidence/ 2>/dev/null || true
+          cp /tmp/wave-c-server.log /tmp/governance-wave-c-evidence/ 2>/dev/null || true
+          cp package-lock.json /tmp/governance-wave-c-evidence/ 2>/dev/null || true
+          printf '%s\n' "event=${GITHUB_EVENT_NAME}" "sha=${GITHUB_SHA}" "isolated_auth=${NEON_AUTH_BASE_URL}" "isolated_data_api=${NEON_DATA_API_URL}" > /tmp/governance-wave-c-evidence/meta.txt
+
+      - name: Upload Wave C evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: governance-wave-c-evidence-${{ github.run_id }}
+          path: /tmp/governance-wave-c-evidence
+          retention-days: 14
