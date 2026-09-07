@@ -3,7 +3,7 @@ name: ZCP Production Gate
 on:
   push:
     branches:
-      - prc-wave1-session-proxy-verify
+      - development
     paths:
       - 'lib/zcp/**'
       - 'scripts/zcp-production-gate.mjs'
