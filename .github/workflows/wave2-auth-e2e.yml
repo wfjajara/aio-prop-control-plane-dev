@@ -25,6 +25,10 @@ jobs:
         with:
           node-version: '24'
       - run: npm install
+      - name: Production dependency security gate
+        run: |
+          npm ls next --depth=0
+          npm audit --omit=dev --audit-level=high
       - run: npm run build
       - name: Start staging app
         run: |
