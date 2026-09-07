@@ -60,7 +60,7 @@
       const remote = await request("cockpit_profile_put", "POST", {
         p_tenant_id: tenantId,
         p_profile_key: profileKey,
-        p_profile: profile,
+        p_payload: profile,
         p_expected_version: expectedVersion == null ? null : expectedVersion
       });
       if (remote.ok) return Object.assign(remote, { persistence: "REMOTE" });
@@ -69,27 +69,53 @@
       return { ok: true, status: remote.status, persistence: "LOCAL_ONLY", unsynced: true, fail_closed: true, data: localRecord, remote_error: remote };
     }
 
-    async function appendLocalFirst(kind, resource, tenantId, payload) {
-      const event = Object.assign({}, payload, { tenant_id: tenantId, local_recorded_at: now(), sync_state: "LOCAL_ONLY_UNSYNCED" });
+    async function appendLocalFirst(kind, resource, tenantId, rpcPayload, semanticPayload) {
+      const event = Object.assign({}, semanticPayload, { tenant_id: tenantId, local_recorded_at: now(), sync_state: "LOCAL_ONLY_UNSYNCED" });
       const key = kind + ".events";
       const list = localGet(key) || [];
       list.push(event);
       localSet(key, list);
-      const remote = await request(resource, "POST", payload);
+      const remote = await request(resource, "POST", rpcPayload);
       if (remote.ok) return Object.assign(remote, { persistence: "REMOTE", local_shadow: event });
       return { ok: true, status: remote.status, persistence: "LOCAL_ONLY", unsynced: true, fail_closed: true, data: event, remote_error: remote };
     }
 
     function appendDecisionPassport(tenantId, payload) {
-      return appendLocalFirst("passport", "passport_append", tenantId, Object.assign({ p_tenant_id: tenantId }, payload));
+      const p = payload || {};
+      return appendLocalFirst("passport", "passport_append", tenantId, {
+        p_tenant_id: tenantId,
+        p_firm_id: p.firm_id || null,
+        p_program_id: p.program_id || null,
+        p_decision_state: p.decision_state || "UNSPECIFIED",
+        p_payload: p.payload || {},
+        p_snapshot_version: p.snapshot_version || "A2-FRONTEND-CUTOVER-v1",
+        p_content_sha256: p.content_sha256 || null
+      }, p);
     }
 
     function appendOutcome(tenantId, payload) {
-      return appendLocalFirst("outcome", "outcome_append", tenantId, Object.assign({ p_tenant_id: tenantId }, payload));
+      const p = payload || {};
+      return appendLocalFirst("outcome", "outcome_append", tenantId, {
+        p_tenant_id: tenantId,
+        p_firm_id: p.firm_id || null,
+        p_program_id: p.program_id || null,
+        p_observed_outcome: p.observed_outcome || p.outcome || "OTHER_OBSERVED",
+        p_payload: p.payload || {},
+        p_observed_at: p.observed_at || now()
+      }, p);
     }
 
     function appendLifecycle(tenantId, payload) {
-      return appendLocalFirst("lifecycle", "lifecycle_append", tenantId, Object.assign({ p_tenant_id: tenantId }, payload));
+      const p = payload || {};
+      return appendLocalFirst("lifecycle", "lifecycle_append", tenantId, {
+        p_tenant_id: tenantId,
+        p_firm_id: p.firm_id || null,
+        p_program_id: p.program_id || null,
+        p_lifecycle_stage: p.lifecycle_stage || p.stage || "UNKNOWN",
+        p_previous_stage: p.previous_stage || null,
+        p_payload: p.payload || {},
+        p_observed_at: p.observed_at || now()
+      }, p);
     }
 
     async function getDecisionProEntitlements() {
