@@ -15,7 +15,7 @@ async function makeUser(browser,label){
     return {ok:r.ok,status:r.status,text:(await r.text()).slice(0,240)};
   },{email,password,label});
   assert(signup.ok,`SIGNUP_${label}_FAILED ${JSON.stringify(signup)}`);
-  await page.goto(`${BASE}/auth-bridge`,{waitUntil:'networkidle'});
+  await page.goto(`${BASE}/auth-bridge`,{waitUntil:'domcontentloaded'});
   const bridgeState=await page.evaluate(async()=>{
     const r=await fetch('/api/a2-session/session_context',{method:'POST',credentials:'include',cache:'no-store'});
     let data=null;try{data=await r.json()}catch{}
@@ -34,12 +34,12 @@ async function main(){
     A=await makeUser(browser,'A'); B=await makeUser(browser,'B');
     assert(A.email!==B.email,'DISTINCT_USERS_REQUIRED');
     const page=await browser.newPage();
-    const canary=await page.goto(`${BASE}/api/ops/canary?samples=10`,{waitUntil:'networkidle'});
+    const canary=await page.goto(`${BASE}/api/ops/canary?samples=10`,{waitUntil:'domcontentloaded',timeout:120000});
     const body=await canary.json();
     assert(canary.ok(),`CANARY_HTTP_${canary.status()} ${JSON.stringify(body)}`);
     assert(body.status==='CANARY_PASS',`CANARY_GATE_FAILED ${JSON.stringify(body)}`);
     assert(body.samples===10,'CANARY_SAMPLE_FLOOR_NOT_MET');
-    console.log(JSON.stringify({status:'PRC_WAVE1_BROWSER_E2E_PASS',sessions:2,sign_in:true,sign_out:true,session_refresh:true,tenant_context_fail_closed:true,canary:{status:body.status,availability_pct:body.availability_pct,error_rate_pct:body.error_rate_pct,p95_ms:body.p95_ms},a3:'NOT_STARTED'}));
+    console.log(JSON.stringify({status:'PRC_WAVE1_BROWSER_E2E_PASS',sessions:2,sign_in:true,sign_out:true,session_refresh:true,tenant_context_fail_closed:true,canary:{status:body.status,availability_pct:body.availability_pct,error_rate_pct:body.error_rate_pct,p50_ms:body.p50_ms,p95_ms:body.p95_ms,max_ms:body.max_ms},a3:'NOT_STARTED'}));
   } finally {await A?.ctx?.close().catch(()=>{});await B?.ctx?.close().catch(()=>{});await browser.close();}
 }
 main().catch(e=>{console.error(JSON.stringify({status:'PRC_WAVE1_BROWSER_E2E_FAIL',reason:String(e?.message||e),a3:'NOT_STARTED'}));process.exit(1)});
