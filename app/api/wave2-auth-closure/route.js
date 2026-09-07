@@ -38,15 +38,12 @@ async function createRealSession(slot) {
   if (!sign.res.ok) throw new Error(`SIGNUP_${slot}_${sign.res.status}:${safeText(sign.text)}`);
   const cookie = cookieHeader(sign.res);
   if (!cookie) throw new Error(`SESSION_COOKIE_${slot}_MISSING`);
-  let tokenResp = await authJson("/token", { headers: { cookie } });
-  let token = tokenResp.data && typeof tokenResp.data === "object" ? tokenResp.data.token : null;
-  if (!token) {
-    const sessionResp = await authJson("/get-session", { headers: { cookie } });
-    token = sessionResp.res.headers.get("set-auth-jwt") || null;
-    if (!token) throw new Error(`JWT_${slot}_MISSING token=${tokenResp.res.status} session=${sessionResp.res.status}`);
-  }
+  const sessionResp = await authJson("/get-session", { headers: { cookie } });
+  const token = sessionResp.res.headers.get("set-auth-jwt") || null;
+  if (!token) throw new Error(`JWT_${slot}_MISSING session=${sessionResp.res.status}`);
   const claims = jwtPayload(token);
-  return { token, cookie, subject: claims.sub || null, role: claims.role || null, email };
+  if (!claims.sub || claims.role !== "authenticated") throw new Error(`JWT_${slot}_CLAIMS_INVALID sub=${Boolean(claims.sub)} role=${String(claims.role || "")}`);
+  return { token, cookie, subject: claims.sub, role: claims.role, email };
 }
 async function rpc(token, name, body) {
   const res = await fetch(`${DATA_API}/rpc/${encodeURIComponent(name)}`, { method: "POST", headers: { authorization: `Bearer ${token}`, accept: "application/json", "content-type": "application/json", "accept-profile": "api_a2", "content-profile": "api_a2", prefer: "return=representation" }, body: JSON.stringify(body || {}), cache: "no-store" });
