@@ -1,0 +1,60 @@
+name: Governance Wave B Controls
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  governance-wave-b:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install current dependency graph
+        run: npm install --ignore-scripts --no-fund
+      - name: SCA production dependency gate
+        run: npm audit --omit=dev --audit-level=high
+      - name: Static security, RBAC and rate-limit gate
+        run: node scripts/governance-wave-b-static-gate.mjs | tee /tmp/governance-wave-b-static.log
+      - name: Production build
+        run: npm run build
+      - name: Start production-equivalent server
+        run: |
+          VERCEL_ENV=production PORT=3000 npm start > /tmp/governance-wave-b-server.log 2>&1 &
+          echo $! > /tmp/governance-wave-b-server.pid
+          for i in $(seq 1 45); do
+            if curl -fsS http://localhost:3000/api/health/live >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/governance-wave-b-server.log
+          exit 1
+      - name: Security-header runtime readback
+        run: |
+          set -euo pipefail
+          curl -sS -D /tmp/governance-wave-b-headers.txt -o /dev/null http://localhost:3000/
+          grep -qi '^content-security-policy:' /tmp/governance-wave-b-headers.txt
+          grep -qi '^x-content-type-options: *nosniff' /tmp/governance-wave-b-headers.txt
+          grep -qi '^x-frame-options: *DENY' /tmp/governance-wave-b-headers.txt
+          grep -qi '^referrer-policy:' /tmp/governance-wave-b-headers.txt
+          printf '%s\n' 'GOVERNANCE_WAVE_B_RUNTIME_HEADERS_PASS'
+      - name: Collect evidence
+        if: always()
+        run: |
+          mkdir -p /tmp/governance-wave-b-evidence
+          cp /tmp/governance-wave-b-static.log /tmp/governance-wave-b-evidence/ 2>/dev/null || true
+          cp /tmp/governance-wave-b-headers.txt /tmp/governance-wave-b-evidence/ 2>/dev/null || true
+          cp /tmp/governance-wave-b-server.log /tmp/governance-wave-b-evidence/ 2>/dev/null || true
+          printf '%s\n' "event=${GITHUB_EVENT_NAME}" "sha=${GITHUB_SHA}" "ref=${GITHUB_REF}" > /tmp/governance-wave-b-evidence/meta.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: governance-wave-b-evidence-${{ github.run_id }}
+          path: /tmp/governance-wave-b-evidence
+          retention-days: 14
