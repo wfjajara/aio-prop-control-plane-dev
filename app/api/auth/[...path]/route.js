@@ -3,7 +3,7 @@ import { enforceRateLimit, rateLimitResponse } from '../../../../lib/rate-limit.
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const AUTH_BASE = "https://ep-odd-queen-ac6cph0i.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth";
+const AUTH_BASE = process.env.NEON_AUTH_BASE_URL || "https://ep-odd-queen-ac6cph0i.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth";
 const AUTH_ORIGIN = new URL(AUTH_BASE).origin;
 
 function passthroughHeaders(request) {
