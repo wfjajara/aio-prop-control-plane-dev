@@ -12,8 +12,8 @@ const TENANT_B = "190b78ac-28ee-45b1-ad9c-35b6dd90af59";
 function json(body, status = 200) {
   return Response.json(body, { status, headers: { "cache-control": "no-store", "x-robots-tag": "noindex" } });
 }
-
 function parseJson(text) { try { return JSON.parse(text); } catch { return text; } }
+function safeText(text) { return String(text || "").slice(0, 240); }
 function cookieHeader(res) {
   const values = typeof res.headers.getSetCookie === "function" ? res.headers.getSetCookie() : [];
   const raw = values.length ? values : (res.headers.get("set-cookie") ? [res.headers.get("set-cookie")] : []);
@@ -25,31 +25,19 @@ function jwtPayload(token) {
     return JSON.parse(Buffer.from(part, "base64").toString("utf8"));
   } catch { return {}; }
 }
-
 async function authJson(path, options = {}) {
-  const res = await fetch(`${AUTH_BASE}${path}`, {
-    ...options,
-    headers: { origin: TRUSTED_ORIGIN, accept: "application/json", ...(options.headers || {}) },
-    redirect: "manual",
-    cache: "no-store"
-  });
+  const res = await fetch(`${AUTH_BASE}${path}`, { ...options, headers: { origin: TRUSTED_ORIGIN, accept: "application/json", ...(options.headers || {}) }, redirect: "manual", cache: "no-store" });
   const text = await res.text();
   return { res, text, data: parseJson(text) };
 }
-
 async function createRealSession(slot) {
   const nonce = crypto.randomBytes(8).toString("hex");
   const email = `aio-wave2-${slot.toLowerCase()}-${Date.now()}-${nonce}@example.test`;
   const password = `W2!${crypto.randomBytes(20).toString("base64url")}a1`;
-  const sign = await authJson("/sign-up/email", {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: `AIO Wave2 Tenant ${slot}`, email, password })
-  });
-  if (!sign.res.ok) throw new Error(`SIGNUP_${slot}_${sign.res.status}:${String(sign.text).slice(0,180)}`);
+  const sign = await authJson("/sign-up/email", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ name: `AIO Wave2 Tenant ${slot}`, email, password }) });
+  if (!sign.res.ok) throw new Error(`SIGNUP_${slot}_${sign.res.status}:${safeText(sign.text)}`);
   const cookie = cookieHeader(sign.res);
   if (!cookie) throw new Error(`SESSION_COOKIE_${slot}_MISSING`);
-
   let tokenResp = await authJson("/token", { headers: { cookie } });
   let token = tokenResp.data && typeof tokenResp.data === "object" ? tokenResp.data.token : null;
   if (!token) {
@@ -60,50 +48,28 @@ async function createRealSession(slot) {
   const claims = jwtPayload(token);
   return { token, cookie, subject: claims.sub || null, role: claims.role || null, email };
 }
-
 async function rpc(token, name, body) {
-  const res = await fetch(`${DATA_API}/rpc/${encodeURIComponent(name)}`, {
-    method: "POST",
-    headers: {
-      authorization: `Bearer ${token}`,
-      accept: "application/json",
-      "content-type": "application/json",
-      "accept-profile": "api_a2",
-      "content-profile": "api_a2",
-      prefer: "return=representation"
-    },
-    body: JSON.stringify(body || {}),
-    cache: "no-store"
-  });
+  const res = await fetch(`${DATA_API}/rpc/${encodeURIComponent(name)}`, { method: "POST", headers: { authorization: `Bearer ${token}`, accept: "application/json", "content-type": "application/json", "accept-profile": "api_a2", "content-profile": "api_a2", prefer: "return=representation" }, body: JSON.stringify(body || {}), cache: "no-store" });
   const text = await res.text();
   return { ok: res.ok, status: res.status, data: parseJson(text), text };
 }
-
 async function getTable(token, table, query = "") {
-  const res = await fetch(`${DATA_API}/${encodeURIComponent(table)}${query ? `?${query}` : ""}`, {
-    headers: { authorization: `Bearer ${token}`, accept: "application/json", "accept-profile": "api_a2" },
-    cache: "no-store"
-  });
+  const res = await fetch(`${DATA_API}/${encodeURIComponent(table)}${query ? `?${query}` : ""}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json", "accept-profile": "api_a2" }, cache: "no-store" });
   const text = await res.text();
   return { ok: res.ok, status: res.status, data: parseJson(text), text };
 }
-
 function record(value) { return Array.isArray(value) ? value[0] : value; }
 
 export async function GET() {
-  if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "preview") {
-    return json({ status: "PREVIEW_ONLY", fail_closed: true }, 404);
-  }
-
+  if (process.env.VERCEL_ENV && process.env.VERCEL_ENV !== "preview") return json({ status: "PREVIEW_ONLY", fail_closed: true }, 404);
   const runId = `W2AUTH-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
   try {
     const a = await createRealSession("A");
     const b = await createRealSession("B");
     if (!a.subject || !b.subject || a.subject === b.subject) throw new Error("DISTINCT_AUTH_SUBJECTS_REQUIRED");
-
     const bindA = await rpc(a.token, "preview_test_bind_tenant", { p_slot: "A" });
     const bindB = await rpc(b.token, "preview_test_bind_tenant", { p_slot: "B" });
-    if (!bindA.ok || !bindB.ok) throw new Error(`TENANT_BIND_FAILED A=${bindA.status} B=${bindB.status} ${bindA.text.slice(0,120)} ${bindB.text.slice(0,120)}`);
+    if (!bindA.ok || !bindB.ok) throw new Error(`TENANT_BIND_FAILED A=${bindA.status} B=${bindB.status} ${safeText(bindA.text)} ${safeText(bindB.text)}`);
 
     const key = `wave2-${runId}`;
     const put1 = await rpc(a.token, "cockpit_profile_put", { p_tenant_id: TENANT_A, p_profile_key: key, p_payload: { run_id: runId, step: 1 }, p_expected_version: null });
@@ -132,29 +98,9 @@ export async function GET() {
     const aRows = Array.isArray(entA.data) ? entA.data : [];
     const bRows = Array.isArray(entBTriesA.data) ? entBTriesA.data : [];
     const gateEntitlement = Boolean(entA.ok && aRows.length === 8 && aRows.every((r) => r.effective_value === true) && entBTriesA.ok && bRows.length === 0);
-
-    const gates = {
-      optimistic_version_conflict_readback: gateVersion,
-      append_only_remote_roundtrip: gateAppend,
-      tenant_isolation_A_B: gateIsolation,
-      decision_pro_entitlement: gateEntitlement
-    };
+    const gates = { optimistic_version_conflict_readback: gateVersion, append_only_remote_roundtrip: gateAppend, tenant_isolation_A_B: gateIsolation, decision_pro_entitlement: gateEntitlement };
     const pass = Object.values(gates).every(Boolean);
-    return json({
-      status: pass ? "PC_WAVE2_AUTH_CLOSURE_4_OF_4_PASS" : "PC_WAVE2_AUTH_CLOSURE_GATE_FAIL",
-      run_id: runId,
-      sessions: { distinct: a.subject !== b.subject, count: 2, roles: [a.role, b.role], subjects_present: Boolean(a.subject && b.subject) },
-      tenant_bind: { a: bindA.ok, b: bindB.ok },
-      gates,
-      diagnostics: {
-        version: { v1, v2, conflict_status: conflict.status, readback_version: Number(rb?.version || 0), readback_step: rb?.payload?.step ?? null },
-        append: { passport: passport.status, outcome: outcome.status, lifecycle: lifecycle.status },
-        isolation: { a_read_b: crossReadAB.status, a_write_b: crossWriteAB.status, b_read_a: crossReadBA.status, b_write_a: crossWriteBA.status },
-        entitlement: { tenant_a_rows: aRows.length, tenant_b_cross_rows: bRows.length }
-      },
-      fail_closed: !pass,
-      a3: "NOT_STARTED"
-    }, pass ? 200 : 409);
+    return json({ status: pass ? "PC_WAVE2_AUTH_CLOSURE_4_OF_4_PASS" : "PC_WAVE2_AUTH_CLOSURE_GATE_FAIL", run_id: runId, sessions: { distinct: a.subject !== b.subject, count: 2, roles: [a.role, b.role], subjects_present: Boolean(a.subject && b.subject) }, tenant_bind: { a: bindA.ok, b: bindB.ok }, gates, diagnostics: { version: { put1_status: put1.status, put1_text: safeText(put1.text), put2_status: put2.status, put2_text: safeText(put2.text), v1, v2, conflict_status: conflict.status, conflict_text: safeText(conflict.text), readback_status: readback.status, readback_text: safeText(readback.text), readback_version: Number(rb?.version || 0), readback_step: rb?.payload?.step ?? null }, append: { passport: passport.status, passport_text: safeText(passport.text), outcome: outcome.status, outcome_text: safeText(outcome.text), lifecycle: lifecycle.status, lifecycle_text: safeText(lifecycle.text) }, isolation: { a_read_b: crossReadAB.status, a_read_b_text: safeText(crossReadAB.text), a_write_b: crossWriteAB.status, a_write_b_text: safeText(crossWriteAB.text), b_read_a: crossReadBA.status, b_read_a_text: safeText(crossReadBA.text), b_write_a: crossWriteBA.status, b_write_a_text: safeText(crossWriteBA.text) }, entitlement: { tenant_a_rows: aRows.length, tenant_b_cross_rows: bRows.length } }, fail_closed: !pass, a3: "NOT_STARTED" }, pass ? 200 : 409);
   } catch (error) {
     return json({ status: "PC_WAVE2_AUTH_CLOSURE_ERROR", reason: String(error?.message || error), fail_closed: true, a3: "NOT_STARTED" }, 500);
   }
