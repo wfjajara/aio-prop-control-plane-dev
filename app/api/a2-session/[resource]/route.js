@@ -1,3 +1,5 @@
+import { enforceRateLimit, rateLimitResponse } from '../../../../lib/rate-limit.js';
+
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
@@ -14,8 +16,8 @@ function headers(extra = {}) {
   };
 }
 
-function json(body, status = 200) {
-  return new Response(JSON.stringify(body), { status, headers: headers() });
+function json(body, status = 200, extra = {}) {
+  return new Response(JSON.stringify(body), { status, headers: headers(extra) });
 }
 
 async function sessionJwt(request) {
@@ -77,12 +79,19 @@ function tenantFromPayload(text) {
 }
 
 async function forward(request, resource, method) {
+  const limit = enforceRateLimit(request, {
+    namespace: `a2-session:${method}:${resource || 'unknown'}`,
+    limit: method === "GET" ? 120 : 60,
+    windowMs: 60_000
+  });
+  if (!limit.allowed) return rateLimitResponse(limit);
+
   const auth = await sessionJwt(request);
-  if (!auth.ok) return json({ status: auth.status === 503 ? "AUTH_SERVICE_UNAVAILABLE" : "AUTH_REQUIRED", fail_closed: true, reason: auth.reason }, auth.status);
+  if (!auth.ok) return json({ status: auth.status === 503 ? "AUTH_SERVICE_UNAVAILABLE" : "AUTH_REQUIRED", fail_closed: true, reason: auth.reason }, auth.status, limit.headers);
 
   if (resource === "session_context") {
     const rows = await contextRows(auth.jwt);
-    return json({ status: rows.length ? "AUTHENTICATED" : "NO_TENANT_MEMBERSHIP", authenticated: true, memberships: rows, fail_closed: !rows.length }, rows.length ? 200 : 403);
+    return json({ status: rows.length ? "AUTHENTICATED" : "NO_TENANT_MEMBERSHIP", authenticated: true, memberships: rows, fail_closed: !rows.length }, rows.length ? 200 : 403, limit.headers);
   }
 
   const bodyText = method === "POST" ? await request.text() : "";
@@ -91,7 +100,7 @@ async function forward(request, resource, method) {
     if (tenant) {
       const memberships = await contextRows(auth.jwt);
       const allowed = memberships.some((m) => String(m.tenant_id) === tenant);
-      if (!allowed) return json({ status: "TENANT_MEMBERSHIP_REQUIRED", fail_closed: true, tenant_id: tenant }, 403);
+      if (!allowed) return json({ status: "TENANT_MEMBERSHIP_REQUIRED", fail_closed: true, tenant_id: tenant }, 403, limit.headers);
     }
   }
 
@@ -101,10 +110,10 @@ async function forward(request, resource, method) {
     const text = await result.upstream.text();
     return new Response(text || JSON.stringify({ status: result.upstream.ok ? "OK" : "UPSTREAM_ERROR" }), {
       status: result.upstream.status,
-      headers: headers({ "x-aio-a2-session-proxy": "http-only-session-v1" })
+      headers: headers({ "x-aio-a2-session-proxy": "http-only-session-v1", ...limit.headers })
     });
   } catch (error) {
-    return json({ status: "BACKEND_UNAVAILABLE", fail_closed: true, resource, reason: String(error?.message || error) }, 503);
+    return json({ status: "BACKEND_UNAVAILABLE", fail_closed: true, resource, reason: String(error?.message || error) }, 503, limit.headers);
   }
 }
 
