@@ -1,3 +1,5 @@
+import crypto from 'node:crypto';
+
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -36,8 +38,35 @@ async function timed(url) {
   }
 }
 
+async function deliverAlert(event) {
+  const url = process.env.AIO_ALERT_WEBHOOK_URL;
+  if (!url) return { status: 'NOT_CONFIGURED' };
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 3000);
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-aio-alert-contract': 'wave-c-v1' },
+      body: JSON.stringify(event),
+      signal: controller.signal,
+      cache: 'no-store'
+    });
+    return { status: res.ok ? 'DELIVERED' : 'FAILED', http_status: res.status };
+  } catch (error) {
+    return { status: 'FAILED', reason: String(error?.message || error) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function GET(request) {
   const input = new URL(request.url);
+  const syntheticRequested = input.searchParams.get('synthetic_breach') === '1';
+  const syntheticAllowed = process.env.AIO_GOVERNANCE_TEST_MODE === '1';
+  if (syntheticRequested && !syntheticAllowed) {
+    return Response.json({ status:'SYNTHETIC_BREACH_DISABLED', fail_closed:true }, { status:403, headers:PUBLIC_HEADERS });
+  }
+
   const samples = Math.max(1, Math.min(20, Number(input.searchParams.get('samples') || 10)));
   const origin = input.origin;
   const rows = [];
@@ -56,10 +85,13 @@ export async function GET(request) {
   const latencies = endpointSamples.map(x=>x.latency_ms).filter(Number.isFinite);
   const p95 = percentile(latencies,95);
   const sufficient = samples >= SLO.sample_floor_for_gate;
-  const pass = sufficient && availability >= SLO.availability_pct_min && errorRate <= SLO.error_rate_pct_max && p95 <= SLO.p95_ms_max && rows.every(r=>r.ok);
+  const measuredPass = sufficient && availability >= SLO.availability_pct_min && errorRate <= SLO.error_rate_pct_max && p95 <= SLO.p95_ms_max && rows.every(r=>r.ok);
+  const pass = measuredPass && !syntheticRequested;
+  const correlationId = crypto.randomUUID();
   const summary = {
     status: pass ? 'CANARY_PASS' : (sufficient ? 'CANARY_SLO_BREACH' : 'CANARY_SAMPLE_INSUFFICIENT'),
     fail_closed: !pass,
+    synthetic_breach: syntheticRequested,
     samples,
     endpoint_checks: total,
     availability_pct: Number(availability.toFixed(3)),
@@ -68,13 +100,36 @@ export async function GET(request) {
     p95_ms: p95,
     max_ms: latencies.length ? Math.max(...latencies) : null,
     slo: SLO,
-    commit_sha: process.env.VERCEL_GIT_COMMIT_SHA || null,
-    deployment_id: process.env.VERCEL_DEPLOYMENT_ID || null,
+    correlation_id: correlationId,
+    commit_sha: process.env.VERCEL_GIT_COMMIT_SHA || process.env.GITHUB_SHA || null,
+    deployment_id: process.env.VERCEL_DEPLOYMENT_ID || 'LOCAL_PRODUCTION_EQUIVALENT',
     checked_at: new Date().toISOString(),
     checks: rows
   };
-  if (!pass && sufficient) console.error('AIO_OPS_ALERT', JSON.stringify({ type:'SLO_BREACH', ...summary, checks: undefined }));
-  else console.log('AIO_OPS_CANARY', JSON.stringify({ status: summary.status, availability_pct: summary.availability_pct, p95_ms: summary.p95_ms, commit_sha: summary.commit_sha }));
+
+  if (!pass && sufficient) {
+    const event = {
+      type: 'SLO_BREACH',
+      severity: 'SEV-2',
+      correlation_id: correlationId,
+      deployment_id: summary.deployment_id,
+      commit_sha: summary.commit_sha,
+      tenant_scope: 'SYSTEM',
+      cohort: 'OPS_CANARY',
+      source: 'OPS_CANARY',
+      synthetic: syntheticRequested,
+      status: summary.status,
+      availability_pct: summary.availability_pct,
+      error_rate_pct: summary.error_rate_pct,
+      p95_ms: summary.p95_ms,
+      contract: SLO.contract,
+      checked_at: summary.checked_at
+    };
+    console.error('AIO_OPS_ALERT', JSON.stringify(event));
+    summary.paging_delivery = await deliverAlert(event);
+  } else {
+    console.log('AIO_OPS_CANARY', JSON.stringify({ status: summary.status, availability_pct: summary.availability_pct, p95_ms: summary.p95_ms, commit_sha: summary.commit_sha, correlation_id: correlationId }));
+  }
   return Response.json(summary, { status: pass ? 200 : 503, headers: PUBLIC_HEADERS });
 }
 
