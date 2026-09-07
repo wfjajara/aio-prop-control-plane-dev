@@ -1,0 +1,94 @@
+name: PRC Wave1 Browser E2E
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prc-wave1-browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm install
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Build
+        run: npm run build
+      - name: Start production-equivalent server for PR gate
+        if: github.event_name != 'push'
+        run: |
+          VERCEL_ENV=production PORT=3000 npm start > /tmp/aio-prc-wave1.log 2>&1 &
+          echo $! > /tmp/aio-prc-wave1.pid
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health/live >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/aio-prc-wave1.log
+          exit 1
+      - name: Run PR browser E2E + 10-sample canary
+        if: github.event_name != 'push'
+        env:
+          AIO_E2E_BASE_URL: http://localhost:3000
+        run: |
+          set -o pipefail
+          node scripts/prc-wave1-browser-e2e.mjs 2>&1 | tee /tmp/prc-wave1-result.log
+      - name: Wait for exact production commit and canary
+        if: github.event_name == 'push'
+        env:
+          EXPECTED_SHA: ${{ github.sha }}
+          PROD_URL: https://aio-prop-control-plane-dev.vercel.app
+        run: |
+          set -o pipefail
+          node - <<'NODE' 2>&1 | tee /tmp/prc-wave1-prod-wait.log
+          const expected=process.env.EXPECTED_SHA;
+          const base=process.env.PROD_URL;
+          const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+          for(let i=0;i<60;i++){
+            try{
+              const r=await fetch(base+'/api/ops/canary?samples=10',{cache:'no-store'});
+              const d=await r.json();
+              console.log('production poll',i+1,r.status,d.status,d.commit_sha,d.p95_ms);
+              if(r.ok&&d.status==='CANARY_PASS'&&d.commit_sha===expected) process.exit(0);
+            }catch(e){console.log('production poll error',String(e));}
+            await sleep(5000);
+          }
+          console.error('Exact production commit did not reach CANARY_PASS in time');
+          process.exit(1);
+          NODE
+      - name: Run real production browser E2E + canary
+        if: github.event_name == 'push'
+        env:
+          AIO_E2E_BASE_URL: https://aio-prop-control-plane-dev.vercel.app
+        run: |
+          set -o pipefail
+          node scripts/prc-wave1-browser-e2e.mjs 2>&1 | tee /tmp/prc-wave1-result.log
+      - name: Collect diagnostics
+        if: always()
+        run: |
+          mkdir -p /tmp/prc-artifact
+          cp /tmp/prc-wave1-result.log /tmp/prc-artifact/ 2>/dev/null || true
+          cp /tmp/prc-wave1-prod-wait.log /tmp/prc-artifact/ 2>/dev/null || true
+          cp /tmp/aio-prc-wave1.log /tmp/prc-artifact/ 2>/dev/null || true
+          printf '%s\n' "event=${{ github.event_name }}" "sha=${{ github.sha }}" > /tmp/prc-artifact/meta.txt
+      - name: Upload diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: prc-wave1-diagnostics-${{ github.run_id }}
+          path: /tmp/prc-artifact
+          retention-days: 7
