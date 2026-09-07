@@ -3,7 +3,7 @@ export const dynamic = "force-dynamic";
 
 const DATA_API_URL = process.env.NEON_DATA_API_URL || "https://ep-odd-queen-ac6cph0i.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1";
 const GET_RESOURCES = new Set(["capability_contracts", "api_contract_registry", "decision_pro_entitlements"]);
-const RPC_RESOURCES = new Set(["cockpit_profile_get", "cockpit_profile_put", "passport_append", "outcome_append", "lifecycle_append", "preview_test_bind_tenant"]);
+const RPC_RESOURCES = new Set(["cockpit_profile_get", "cockpit_profile_put", "passport_append", "outcome_append", "lifecycle_append"]);
 
 function baseHeaders() {
   return {
