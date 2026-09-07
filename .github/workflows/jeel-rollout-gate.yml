@@ -1,0 +1,37 @@
+name: JEEL Rollout Gate
+
+on:
+  push:
+    branches:
+      - development
+    paths:
+      - 'lib/jarvis/**'
+      - 'scripts/jeel-rollout-gate.mjs'
+      - 'docs/contracts/jarvis-executive-explanation-layer.md'
+      - '.github/workflows/jeel-rollout-gate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jeel-rollout-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run JEEL rollout gate
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/jeel-rollout-gate.mjs 2>&1 | tee /tmp/jeel-rollout-gate.log
+      - name: Upload JEEL rollout evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jeel-rollout-gate-${{ github.run_id }}
+          path: /tmp/jeel-rollout-gate.log
+          retention-days: 7
