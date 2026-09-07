@@ -9,11 +9,14 @@
 
 ## Readback context
 
-- PRC Wave1 PR #2 was merged externally during this closure run; merge commit: `cc53fd576bef0b7c0039723beea44840a2a924bf`.
-- Vercel Production reached that exact commit and the real 10-sample canary passed.
-- Real Production browser E2E failed at signup with Better Auth `403 INVALID_ORIGIN`.
-- Closure patch commit `ff80736e24d989b1ecedf8ea4b3c399d11c83c6f` is restricted to this branch/Preview. It validates browser requests as same-origin and normalizes only the upstream Neon Auth Origin; it does not disable origin/CSRF checks.
-- Production is not changed by the closure patch unless an explicit future promotion is authorized.
+- PRC Wave1 PR #2 was merged externally before this closure wave; merge commit: `cc53fd576bef0b7c0039723beea44840a2a924bf`.
+- Vercel Production reached that exact commit and remained `READY`.
+- Production exact-commit canary: `CANARY_PASS`, 10 samples, 100% availability, 0% error; production wait poll observed p95 `412.32 ms`, and the final real-browser canary observed p95 `174.6 ms`.
+- The initial real Production browser run had reported Better Auth `403 INVALID_ORIGIN`; a later controlled rerun on the **same Production SHA `cc53fd...`** passed end-to-end. Therefore the earlier `INVALID_ORIGIN` record is historical failure evidence, not the current gate state.
+- Real Production Browser E2E readback on `cc53fd...`: `PRC_WAVE1_BROWSER_E2E_PASS`, 2 sessions, sign-in PASS, sign-out PASS, session refresh PASS, tenant-context fail-closed PASS, canary PASS, `A3=NOT_STARTED`.
+- Draft PR #3 remains open and unmerged. Its synthetic merge ref `f8c62bd9d9de146715e224b8b17b8c941a84dd41` passed production-equivalent Browser E2E with 2 sessions, sign-in/out, refresh, tenant-context fail-closed and 10-sample canary; p95 `217.12 ms`.
+- Closure patch commit `ff80736e24d989b1ecedf8ea4b3c399d11c83c6f` remains branch-only. It validates browser requests as same-origin and normalizes only the upstream Neon Auth Origin; it does not disable origin/CSRF checks.
+- No merge or Production promotion is authorized by this matrix update.
 
 ## Evidence matrix
 
@@ -25,20 +28,20 @@
 | D10-04 | DB restore drill | PASS | Neon has a manual snapshot `snap-noisy-smoke-ac02ikne`; default `development` branch records `restore_status=finalized` and `restored_from` that snapshot. | None for drill existence. |
 | D10-05 | Observed RPO/RTO recorded | OPEN_SOURCE_FEASIBLE | Restore evidence exists, but observed RPO/RTO values were not found in authoritative artifacts. | Record measured RPO and RTO from drill. |
 | D10-06 | MFA for critical admin profiles | OPEN_SOURCE_FEASIBLE | Production MFA proof was not found; D1 authority explicitly requires Production re-evaluation of the auth provider. | Production MFA configuration + positive/negative test evidence. |
-| D10-07 | RBAC matrix — 100% critical permissions | OPEN_SOURCE_FEASIBLE | Tenant-context fail-closed behavior is proven in PR E2E, but no complete 100% critical-permission matrix readback was found. | Full allow/deny RBAC suite and access review. |
+| D10-07 | RBAC matrix — 100% critical permissions | OPEN_SOURCE_FEASIBLE | Tenant-context fail-closed behavior is proven in both branch and real Production E2E, but no complete 100% critical-permission matrix readback was found. | Full allow/deny RBAC suite and access review. |
 | D10-08 | Tenant-isolation penetration tests | OPEN_SOURCE_FEASIBLE | No complete penetration-test artifact found in current source/provider surfaces. | Basic cross-tenant penetration suite PASS. |
 | D10-09 | No secrets in repo/build/client JS | OPEN_SOURCE_FEASIBLE | No complete secret-scan artifact covering repo + build output + client bundle found. | Secret scan + client/build artifact scan PASS. |
-| D10-10 | CSRF/session fixation/auth-origin review | BLOCKED | Real Production E2E failed `403 INVALID_ORIGIN`. Branch patch is not promoted and therefore cannot close Production validation. | Patch reviewed + branch browser E2E PASS + explicit authorized deployment + real Production browser E2E PASS. |
+| D10-10 | CSRF/session fixation/auth-origin review | OPEN_SOURCE_FEASIBLE | Current Canonical Auth UX is operational in real Production Browser E2E and branch same-origin behavior is fail-closed. However the official requirement is broader than UX success: no complete explicit CSRF + session-fixation security review artifact is materialized. | Materialize explicit CSRF/session-fixation/auth-origin review with negative tests and readback. |
 | D10-11 | Rate limits: auth/admin/search/export | OPEN_SOURCE_FEASIBLE | No authoritative rate-limit evidence found for all four official surfaces. | Config + abuse tests + readback. |
 | D10-12 | R2 private object access tests | OPEN_SOURCE_FEASIBLE | Official requirement exists; no current R2 access-policy test artifact found. | Private-by-default policy + negative access tests. |
 | D10-13 | Audit mutation prevention | OPEN_SOURCE_FEASIBLE | No complete immutable-audit mutation test readback found. | Mutation-prevention tests PASS. |
 | D10-14 | Dependency/SCA + secret scanning | OPEN_SOURCE_FEASIBLE | Base app install reported 0 vulnerabilities in PRC workflow, but transient Playwright install reported one high-severity finding and no complete SCA/secret-scan gate is materialized. | Locked dependency/SCA + secret scan PASS with tooling risk disposition. |
 | D10-15 | Security headers / CSP | OPEN_SOURCE_FEASIBLE | HSTS observed in Production canary response; full CSP/header policy evidence not found. | Automated header/CSP test PASS. |
 | D10-16 | Incident runbook + on-call route | OPEN_SOURCE_FEASIBLE | Requirement is authoritative; no complete operational readback found. | Runbook, severity routing, owner/on-call evidence. |
-| D10-17 | Production canary/SLO contract | PASS | Exact Production commit `cc53fd...` returned `CANARY_PASS`: 10 samples, 100% availability, 0% error, p95 below 1500 ms contract threshold. | None for this canary gate. |
-| D10-18 | PR/production-equivalent Browser E2E | PASS | PR run passed 2 sessions, sign-in/out, refresh, tenant-context fail-closed and 10-sample canary. | None for PR-equivalent gate. |
-| D10-19 | Real Production Browser E2E | BLOCKED | Push workflow on merge commit failed signup with `INVALID_ORIGIN`. | Real Production E2E PASS on explicitly authorized deployed fix. |
-| D10-20 | Exact Production commit readback | PASS | Canary reported exact merge SHA `cc53fd576bef0b7c0039723beea44840a2a924bf`. | None for identity readback. |
+| D10-17 | Production canary/SLO contract | PASS | Exact Production commit `cc53fd...` returned `CANARY_PASS`: 10 samples, 100% availability, 0% error; final browser canary p95 `174.6 ms`, below the 1500 ms contract threshold. | None for this canary gate. |
+| D10-18 | PR/production-equivalent Browser E2E | PASS | Draft PR #3 merge ref `f8c62bd...` passed 2 sessions, sign-in/out, refresh, tenant-context fail-closed and 10-sample canary; p95 `217.12 ms`. | None for PR-equivalent gate. |
+| D10-19 | Real Production Browser E2E | PASS | Controlled rerun on exact Production SHA `cc53fd...` returned `PRC_WAVE1_BROWSER_E2E_PASS`: 2 sessions, sign-in PASS, sign-out PASS, session refresh PASS, tenant-context fail-closed PASS, 10-sample canary PASS, p95 `174.6 ms`. | None for current exact Production SHA. Revalidate after any future auth change. |
+| D10-20 | Exact Production commit readback | PASS | Canary reported exact Production SHA `cc53fd576bef0b7c0039723beea44840a2a924bf`. | None for identity readback. |
 | D10-21 | Rollback target preserved | PASS | Vercel retains prior Production deployments as rollback candidates while current Production is READY. | Maintain rollback candidate through future authorized promotion. |
 | D10-22 | Admin p95 <= 800 ms staging scenario | OPEN_SOURCE_FEASIBLE | Production canary p95 is favorable, but it is not equivalent to the authority’s defined Admin staging read scenario. | Run official Admin performance scenario. |
 | D10-23 | Customer-safe/read-model p95 <= 500 ms when applicable | OPEN_SOURCE_FEASIBLE | No authoritative Customer Plane performance gate readback found. | Execute when Customer Plane launch scope makes it applicable. |
@@ -70,6 +73,21 @@
 | DIS-19 — Decision API | BLOCKED | Must close independently; cannot be inferred from PRC Wave1 or D10 evidence. |
 | DIS-20 — Billing | BLOCKED | Must close independently; Stripe Live/payment truth cannot be inferred from PRC Wave1. |
 
-## Promotion-decision rule
+## Wave A closure readback
 
-Do **not** promote while any mandatory D10 item is `BLOCKED`, while DIS-19/DIS-20 remain unresolved for their applicable promotion scope, or while Real Production Browser E2E is not PASS. A future Promotion Decision may be recalculated only after branch readback and, if explicitly authorized, Production readback of the exact deployed fix.
+- Production SLO/canary: `PASS`.
+- Canonical Auth UX — branch/production-equivalent Browser E2E: `PASS`.
+- Canonical Auth UX — real Production Browser E2E on exact Production SHA: `PASS`.
+- Exact Production commit identity: `PASS`.
+- Rollback target: `PASS`.
+- PR #3 state: `DRAFT / OPEN / NO MERGE`; no auto-merge enabled or requested.
+- Branch-only auth-origin hardening patch remains unpromoted.
+- `PILOT_GOVERNANCE / LIVE_PRODUCTION_VALIDATED` remains unchanged.
+
+## Promotion-decision recalculation
+
+**Promotion Decision: `HOLD_BLOCKERS_OPEN`.**
+
+PRC Wave1's immediate Production SLO + Canonical Auth UX blockers are closed by evidence, but the global Production Checklist is not closed. Mandatory D10 blockers remain, including Production-grade provider topology/domain segregation, launch-scope acceptance, spend controls, legal/privacy readiness, dedicated Production DB/project segregation, dedicated Production Vercel topology, DIS-19 Decision API and DIS-20 Billing. Multiple source-feasible security/operations requirements also remain open and must not be inferred PASS from the PRC Wave1 browser evidence.
+
+Do **not** promote beyond `PILOT_GOVERNANCE / LIVE_PRODUCTION_VALIDATED` while any mandatory D10 item is `BLOCKED` or while applicable separate gates remain unresolved. No merge or Production change is authorized by this recalculation.
