@@ -1,0 +1,48 @@
+name: PRC Wave1 Browser E2E
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prc-wave1-browser-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Install dependencies
+        run: npm install
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+      - name: Build
+        run: npm run build
+      - name: Start production-equivalent server
+        run: |
+          VERCEL_ENV=production PORT=3000 npm start > /tmp/aio-prc-wave1.log 2>&1 &
+          echo $! > /tmp/aio-prc-wave1.pid
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health/live >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/aio-prc-wave1.log
+          exit 1
+      - name: Run browser E2E + 10-sample canary
+        env:
+          AIO_E2E_BASE_URL: http://localhost:3000
+        run: node scripts/prc-wave1-browser-e2e.mjs
+      - name: Print server log on failure
+        if: failure()
+        run: cat /tmp/aio-prc-wave1.log || true
