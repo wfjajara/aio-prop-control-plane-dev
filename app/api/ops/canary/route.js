@@ -9,6 +9,13 @@ const SLO = Object.freeze({
   contract: 'PRC-W1-OPS-SLO-v1'
 });
 
+const PUBLIC_HEADERS = Object.freeze({
+  'cache-control':'no-store, no-cache, must-revalidate, proxy-revalidate',
+  'access-control-allow-origin':'*',
+  'access-control-allow-methods':'GET, OPTIONS',
+  'access-control-allow-headers':'content-type'
+});
+
 function percentile(values, p) {
   if (!values.length) return null;
   const xs = [...values].sort((a,b)=>a-b);
@@ -68,5 +75,9 @@ export async function GET(request) {
   };
   if (!pass && sufficient) console.error('AIO_OPS_ALERT', JSON.stringify({ type:'SLO_BREACH', ...summary, checks: undefined }));
   else console.log('AIO_OPS_CANARY', JSON.stringify({ status: summary.status, availability_pct: summary.availability_pct, p95_ms: summary.p95_ms, commit_sha: summary.commit_sha }));
-  return Response.json(summary, { status: pass ? 200 : 503, headers: { 'cache-control':'no-store' } });
+  return Response.json(summary, { status: pass ? 200 : 503, headers: PUBLIC_HEADERS });
+}
+
+export async function OPTIONS() {
+  return new Response(null, { status:204, headers:PUBLIC_HEADERS });
 }
