@@ -1,0 +1,57 @@
+name: DIS-19 External Decision API Build Gate
+
+on:
+  push:
+    branches:
+      - dis-19-external-decision-api-closure-wave
+  workflow_dispatch:
+    inputs:
+      preview_url:
+        description: 'Optional Vercel Preview URL for the external 11-endpoint E2E gate'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build frozen v1 contract
+        run: npm run build
+
+  external-e2e:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.preview_url != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install Playwright Chromium
+        run: |
+          npm install --no-save playwright@1.55.0
+          npx playwright install --with-deps chromium
+
+      - name: Run frozen 11-endpoint external E2E gate
+        env:
+          AIO_E2E_BASE_URL: ${{ inputs.preview_url }}
+        run: node scripts/dis19-external-api-e2e.mjs
