@@ -4,7 +4,6 @@
 **Working branch:** `prc-wave1-slo-auth-ux-v1`  
 **Draft PR:** `#3` — must remain `DRAFT / OPEN / NO MERGE`  
 **Wave E tested exact head:** `a856139f20caa6301766153714af049dbd7ae618`  
-**Wave E freeze commit predecessor:** `fa73a9c2f473952013a96d2d067d94cb95595d49`  
 **Production remains:** `cc53fd576bef0b7c0039723beea44840a2a924bf`  
 **Governance state preserved:** `PILOT_GOVERNANCE / LIVE_PRODUCTION_VALIDATED`  
 **Protected holds:** `D10-07 = HOLD_AUTHORITY_REQUIRED`; `D10-15 = HOLD_PRODUCTION_PROMOTION_REQUIRED`.
@@ -30,7 +29,7 @@
 | D10-15 Security headers/CSP | OPEN_SOURCE_FEASIBLE | `HOLD_PRODUCTION_PROMOTION_REQUIRED`; unchanged. |
 | D10-22 Admin p95 <= 800 ms | OPEN_SOURCE_FEASIBLE | Authenticated admin benchmark progressed past its threshold assertion before load failure, but no top-level PASS is emitted until a fully green exact-head run persists final metrics. |
 | D10-24 Search p95 <= 800 ms | OPEN_SOURCE_FEASIBLE | Authenticated audit-search validation progressed, but the tested surface is explicitly a validation audit-search probe rather than the generic launch-search contract. |
-| D10-26 Load-test baseline | OPEN_SOURCE_FEASIBLE | Active blocker: `LOAD_ERROR_RATE_GATE_FAILED` under 400 requests / concurrency 20. Failure distribution is not yet persisted; cause must be measured before remediation. |
+| D10-26 Load-test baseline | OPEN_SOURCE_FEASIBLE | Active blocker: `LOAD_ERROR_RATE_GATE_FAILED` under 400 requests / concurrency 20. Failure distribution/status mix was not persisted by the current harness. Closure requires diagnostic instrumentation, unchanged load contract, root-cause remediation, then a fully green exact-head rerun. |
 
 All other D10 classifications remain exactly as frozen in Wave D.
 
