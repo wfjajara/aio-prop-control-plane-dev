@@ -11,6 +11,8 @@ on:
       - 'scripts/tiny-workers-mvp-smoke.mjs'
       - 'scripts/tiny-workers-pilot.mjs'
       - 'scripts/tiny-workers-live-source-pilot.mjs'
+      - 'scripts/tiny-workers-performance-benchmark.mjs'
+      - 'docs/architecture/aio-research-performance-standard-v1.md'
       - '.github/workflows/tiny-workers-mvp.yml'
 
 permissions:
@@ -40,6 +42,9 @@ jobs:
 
       - name: Live source pilot gate
         run: node scripts/tiny-workers-live-source-pilot.mjs
+
+      - name: Performance benchmark gate
+        run: node scripts/tiny-workers-performance-benchmark.mjs
 
       - name: Next build
         run: npm run build
