@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       preview_url:
-        description: 'Optional Vercel Preview URL for the external 11-endpoint E2E gate'
+        description: 'Vercel Preview URL for the exact DIS-19 successor head'
         required: false
         type: string
 
@@ -21,19 +21,18 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-
       - name: Install dependencies
         run: npm install
-
       - name: Source readback guard
         run: |
           node --check 'app/v1/[...segments]/route.js'
-          node --check scripts/dis19-external-api-e2e.mjs
+          node --check 'app/api/dis19-gateway/[...segments]/route.js'
+          node --check scripts/dis19-external-api-e2e-v2.mjs
+          node --check scripts/dis19-rate-limit-e2e.mjs
           grep -F 'urn:ietf:params:oauth:grant-type:jwt-bearer' 'app/v1/[...segments]/route.js'
           if grep -F 'urn:ietf:params:oauth2:grant-type:jwt-bearer' 'app/v1/[...segments]/route.js'; then
             echo 'Legacy incorrect OAuth grant detected'
@@ -41,29 +40,33 @@ jobs:
           fi
           endpoint_count=$(grep -Ec '\["(GET|POST) [^"]+", \{' 'app/v1/[...segments]/route.js')
           test "$endpoint_count" -eq 11
-
-      - name: Build frozen v1 contract
+          grep -F 'minute_limit: 60' 'app/api/dis19-gateway/[...segments]/route.js'
+          grep -F 'burst_limit: 12' 'app/api/dis19-gateway/[...segments]/route.js'
+          grep -F 'max_inflight: 4' 'app/api/dis19-gateway/[...segments]/route.js'
+          grep -F 'destination: "/api/dis19-gateway/:path*"' next.config.mjs
+      - name: Build frozen v1 contract + approved rate-limit gateway
         run: npm run build
 
   external-e2e:
     if: ${{ github.event_name == 'workflow_dispatch' && inputs.preview_url != '' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: '20'
-
       - name: Install Playwright Chromium
         run: |
           npm install --no-save playwright@1.55.0
           npx playwright install --with-deps chromium
-
-      - name: Run frozen 11-endpoint external E2E gate
+      - name: Run frozen 11-endpoint functional E2E + SLO
         env:
           AIO_E2E_BASE_URL: ${{ inputs.preview_url }}
-        run: node scripts/dis19-external-api-e2e.mjs
+        run: node scripts/dis19-external-api-e2e-v2.mjs
+      - name: Run approved shared rate-limit positive/negative E2E
+        env:
+          AIO_E2E_BASE_URL: ${{ inputs.preview_url }}
+        run: node scripts/dis19-rate-limit-e2e.mjs
