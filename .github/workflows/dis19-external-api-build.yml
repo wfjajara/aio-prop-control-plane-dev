@@ -30,6 +30,18 @@ jobs:
       - name: Install dependencies
         run: npm install
 
+      - name: Source readback guard
+        run: |
+          node --check 'app/v1/[...segments]/route.js'
+          node --check scripts/dis19-external-api-e2e.mjs
+          grep -F 'urn:ietf:params:oauth:grant-type:jwt-bearer' 'app/v1/[...segments]/route.js'
+          if grep -F 'urn:ietf:params:oauth2:grant-type:jwt-bearer' 'app/v1/[...segments]/route.js'; then
+            echo 'Legacy incorrect OAuth grant detected'
+            exit 1
+          fi
+          endpoint_count=$(grep -Ec '\["(GET|POST) [^"]+", \{' 'app/v1/[...segments]/route.js')
+          test "$endpoint_count" -eq 11
+
       - name: Build frozen v1 contract
         run: npm run build
 
