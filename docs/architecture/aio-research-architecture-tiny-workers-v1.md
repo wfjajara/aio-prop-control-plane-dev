@@ -1,4 +1,4 @@
-# AIO Research Architecture — Tiny Workers v1
+# AIO Research Architecture — Maestro AIO + Hermes + Tiny Workers v1
 
 Status: Draft / Preview-only
 Branch: `tiny-workers-mvp-v1`
@@ -6,7 +6,16 @@ PR: #9
 
 ## 1. Visão geral
 
-A arquitetura atual da pesquisa AIO preserva uma única autoridade de coordenação e decisão. Jarvis atua como interface e camada de síntese; o Nexus concentra contexto e conhecimento; o AIO Orchestrator decide a rota da pesquisa; Tiny Workers executam microtarefas específicas; agentes especializados assumem missões maiores; evidências passam por validação, reconciliação e gates canônicos antes de qualquer promoção de estado.
+A arquitetura atual da pesquisa AIO preserva uma única autoridade central de coordenação e decisão.
+
+- **Jarvis** atua como interface inteligente, interpretação e síntese final.
+- **Nexus** concentra contexto, conhecimento e memória operacional.
+- **Maestro AIO** é a autoridade central de orquestração: classifica a missão, identifica blockers, calcula prioridade e define a rota da pesquisa.
+- **Hermes AIO** é o Execution & Operations Agent: recebe a missão autorizada pelo Maestro AIO e coordena sua execução.
+- **Tiny Workers** executam microtarefas específicas, curtas e descartáveis.
+- **Agentes especializados** assumem missões maiores, multi-step ou de análise profunda.
+- **Evidence Package + Validation & Reconciliation** preservam rastreabilidade, estados epistemológicos e contradições.
+- **Gates Canônicos** controlam promoção de estado e readiness.
 
 Princípio constitucional:
 
@@ -19,9 +28,11 @@ Usuário
   ↓
 Jarvis
   ↓
-AIO Orchestrator ↔ Nexus / Camada de Conhecimento
+Maestro AIO ↔ Nexus / Camada de Conhecimento
   ↓
 Detecta blockers / gaps
+  ↓
+Hermes AIO
   ↓
 ┌───────────────────────────────┬───────────────────────────────┐
 │ Tiny Workers                  │ Agentes especializados        │
@@ -36,23 +47,34 @@ Detecta blockers / gaps
      Strict / Availability /
  Answer Readiness / Decision Readiness
                  ↓
-      AIO Orchestrator — decisão
+        Maestro AIO — decisão
                  ↓
         Jarvis Answer Layer
                  ↓
               Usuário
+                 ↓
+       writeback governado
+                 ↓
+Nexus / Base Oficial / PAER / Prop Web / memória
 ```
 
-## 3. Papéis
+## 3. Papéis canônicos
 
 ### Jarvis
+
+Responsabilidades:
 - interpreta a intenção do usuário;
 - consulta contexto e memória;
-- aciona o Orchestrator quando pesquisa ou decisão adicional é necessária;
+- aciona o fluxo de pesquisa quando evidência ou decisão adicional é necessária;
+- recebe a decisão consolidada;
 - sintetiza a resposta final;
-- expõe blockers, incertezas e next evidence.
+- expõe blockers, incertezas, next evidence e next best action.
+
+Jarvis **não substitui o Maestro AIO nem os Gates Canônicos**.
 
 ### Nexus / Camada de Conhecimento
+
+Contém:
 - Base Oficial;
 - PAER;
 - Prop Web;
@@ -60,22 +82,53 @@ Detecta blockers / gaps
 - Evidence Registry;
 - telemetria e traces.
 
-Regra: consultar primeiro o que já existe antes de pesquisar externamente.
+Regra:
 
-### AIO Orchestrator
+> Consultar primeiro o que já existe antes de pesquisar externamente.
+
+### Maestro AIO
+
+**Nome canônico da autoridade central anteriormente descrita genericamente como AIO Orchestrator / AIO Master Orchestrator.**
+
+Responsabilidades:
 - classifica a missão;
-- identifica blockers;
-- calcula distância, prioridade e information gain;
-- decide se usa Tiny Workers, agentes ou ambos;
-- controla budget, retries, fan-out e prioridade;
-- recebe evidências;
-- retesta gates;
-- consolida a decisão final.
+- identifica blockers, gaps e unknowns;
+- calcula eligibility distance;
+- estima information gain;
+- define prioridade;
+- escolhe a rota de pesquisa;
+- decide se a missão deve usar Tiny Workers, agentes especializados ou ambos;
+- define budgets, limites de fan-out e política de retries;
+- recebe os resultados consolidados pelo Hermes;
+- retesta Gates Canônicos;
+- consolida a decisão final;
+- determina next best action.
 
-### Tiny Workers
-Microexecutores de escopo estreito, curta duração e saída estruturada.
+O Maestro AIO é a **torre de controle e autoridade central** do fluxo.
 
-MVP atual:
+### Hermes AIO
+
+**Execution & Operations Agent.**
+
+Responsabilidades:
+- recebe do Maestro AIO apenas missões autorizadas;
+- transforma o plano em execução operacional;
+- aciona os executores corretos;
+- distribui trabalho entre Tiny Workers e agentes especializados;
+- coordena handoffs e dependências;
+- controla retries dentro do budget autorizado;
+- acompanha telemetria, status e readback;
+- coleta resultados de execução;
+- devolve o pacote operacional ao Maestro AIO.
+
+Hermes **executa; não redefine estratégia, não enfraquece gates e não promove estados canônicos por conta própria**.
+
+## 4. Tiny Workers
+
+Tiny Workers são microexecutores de escopo estreito, curta duração e saída estruturada.
+
+### MVP atual
+
 1. Legal Entity
 2. Primary Authority
 3. Jurisdiction Access
@@ -85,17 +138,21 @@ MVP atual:
 7. Payout OUT
 8. Evidence Validator
 
-Regras:
+### Regras
+
 - uma tarefa clara por worker;
 - least context / least privilege / least lifetime;
 - fail-closed;
 - evidence binding obrigatório;
+- telemetria por execução;
 - não inferir permissão pela ausência de proibição;
-- não aprovar gates;
-- não promover `READY_NOW`.
+- não aprovar Gates Canônicos;
+- não promover `READY_NOW`;
+- encerrar após cumprir ou falhar explicitamente sua missão.
 
-### Agentes especializados
-Usados quando a missão exige escopo maior, pesquisa multi-step ou reconciliação mais ampla.
+## 5. Agentes especializados
+
+Usados quando a missão exige escopo maior, pesquisa multi-step, reconciliação ampla ou análise profunda.
 
 Agentes atuais de referência:
 - Primary Identity / Identity Agent;
@@ -103,7 +160,11 @@ Agentes atuais de referência:
 - Rules & Charges Agent;
 - Evidence Validation Agent.
 
-## 4. Evidence Package
+Princípio:
+
+> Tiny Workers resolvem trabalho granular. Agentes aprofundam missões. Hermes coordena a execução. Maestro AIO continua sendo a autoridade.
+
+## 6. Evidence Package
 
 Toda pesquisa retorna um pacote estruturado contendo:
 - claims;
@@ -115,10 +176,21 @@ Toda pesquisa retorna um pacote estruturado contendo:
 - estado epistemológico;
 - remaining unknowns;
 - next evidence;
-- telemetria de execução.
+- telemetria de execução;
+- vínculo com mission / worker run / agent run quando aplicável.
 
-## 5. Estados epistemológicos
+## 7. Validation & Reconciliation
 
+Responsabilidades:
+- verificar qualidade das evidências;
+- validar evidence binding;
+- identificar contradições;
+- resolver conflitos quando permitido pelas evidências;
+- medir freshness;
+- preservar unknowns;
+- atribuir e manter estado epistemológico.
+
+Estados:
 - `CONFIRMED`
 - `SUPPORTED`
 - `PARTIAL`
@@ -126,49 +198,124 @@ Toda pesquisa retorna um pacote estruturado contendo:
 - `UNKNOWN`
 - `STALE`
 
-Ausência de evidência nunca é convertida automaticamente em fato.
+Regra:
 
-## 6. Gates canônicos
+> Ausência de evidência nunca é convertida automaticamente em fato.
 
-Os gates permanecem fora de Tiny Workers e agentes:
+## 8. Gates Canônicos
+
+Os gates permanecem fora de Tiny Workers, agentes e Hermes.
+
+Principais gates:
 - Strict Gate;
 - Availability Gate;
 - Answer Readiness;
 - Decision Readiness;
-- READY_NOW / Production readiness quando aplicável.
+- READY_NOW / Production Readiness quando aplicável.
 
-Tiny Workers e agentes apenas produzem evidência e resolvem blockers. A autoridade de decisão continua no Orchestrator + Gates.
+Boundary canônico:
 
-## 7. Regra de roteamento atual
+```text
+Tiny Workers / Agentes
+        ↓
+      Hermes
+        ↓
+Evidence Package
+        ↓
+Validation & Reconciliation
+        ↓
+Gates Canônicos
+        ↓
+Maestro AIO
+```
+
+Nunca:
+
+```text
+Tiny Worker / Agente / Hermes
+            ↓
+        READY_NOW
+```
+
+Nenhum executor promove gate diretamente.
+
+## 9. Regra de roteamento atual
 
 ```text
 Pergunta
+→ Jarvis
 → consultar Nexus
-→ identificar blocker
-→ estimar eligibility distance + information gain
-→ escolher menor executor capaz
-→ Tiny Worker quando a tarefa for estreita
-→ agente especializado quando exigir missão ampla
-→ consolidar evidência
-→ validar / reconciliar
-→ retestar gates
-→ decisão do Orchestrator
-→ resposta Jarvis
+→ Maestro AIO identifica blocker
+→ calcula eligibility distance + information gain
+→ define menor rota suficiente
+→ Hermes recebe missão autorizada
+→ Tiny Worker se tarefa estreita
+→ agente especializado se missão ampla
+→ Hermes consolida execução
+→ Evidence Package
+→ Validation & Reconciliation
+→ Gates Canônicos
+→ Maestro AIO retesta e decide
+→ Jarvis explica e entrega
 ```
 
-## 8. Writeback
+## 10. Writeback governado
 
-Após validação, mudanças materiais podem retornar para:
+Após validação e decisão, mudanças materiais podem retornar para:
 - Base Oficial;
 - PAER;
 - Prop Web;
-- memória / histórico;
-- Trace Log e telemetria.
+- Nexus / memória;
+- histórico;
+- Trace Log;
+- telemetria.
 
-Writes seguem a governança canônica e não são feitos por inferência.
+Fluxo conceitual:
 
-## 9. Regra constitucional
+```text
+Evidence + Gates + decisão
+          ↓
+   writeback governado
+          ↓
+Nexus / Base Oficial / PAER / Prop Web / memória
+```
 
-Tiny Workers podem descobrir fatos, resolver blockers e recomendar next evidence. Agentes podem executar pesquisa mais ampla. Nenhum deles substitui a autoridade do AIO Orchestrator ou dos gates canônicos.
+Writes seguem a governança canônica, preservam versão/proveniência e não são feitos por simples inferência.
+
+## 11. Resumo de responsabilidades
+
+```text
+Jarvis
+= interface + interpretação + síntese
+
+Nexus
+= conhecimento + memória + contexto
+
+Maestro AIO
+= autoridade + prioridade + roteamento + decisão
+
+Hermes AIO
+= execução operacional + handoffs + retries + readback
+
+Tiny Workers
+= microtarefas
+
+Agentes especializados
+= missões amplas / multi-step
+
+Evidence Layer
+= rastreabilidade + estado epistemológico
+
+Gates Canônicos
+= controle de promoção
+```
+
+## 12. Regra constitucional
+
+Tiny Workers podem descobrir fatos, resolver blockers e recomendar next evidence. Agentes podem executar pesquisa mais ampla. Hermes pode coordenar e executar a missão autorizada. Nenhum deles substitui a autoridade do Maestro AIO ou dos Gates Canônicos.
 
 **Parallelize work, not authority.**
+
+Em linguagem operacional:
+
+> Hermes executa. Tiny Workers aceleram microtarefas. Agentes aprofundam missões. Gates validam. Maestro AIO decide. Jarvis explica.
