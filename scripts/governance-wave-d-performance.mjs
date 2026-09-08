@@ -37,11 +37,60 @@ async function rpc(jwt, profile, name, payload) {
   return {ok:res.ok,status:res.status,body,ms:performance.now()-started};
 }
 
+async function authContextDiagnostic(jwt) {
+  const total=400;
+  const concurrency=20;
+  const statusDistribution={};
+  const errorReasons={};
+  const fingerprintDistribution={};
+  let subjectAbsent=0;
+  let permissionFalse=0;
+  let malformedRows=0;
+  const started=performance.now();
+  for(let base=0;base<total;base+=concurrency) {
+    const jobs=[];
+    for(let j=0;j<Math.min(concurrency,total-base);j++) {
+      const seq=base+j;
+      jobs.push(rpc(jwt,'api_d2','audit_auth_context_probe',{
+        p_tenant_id:TENANT_A,
+        p_permission_key:'audit.read',
+        p_request_seq:seq,
+        p_correlation_id:crypto.randomUUID()
+      }));
+    }
+    const rows=await Promise.all(jobs);
+    for(const r of rows) {
+      inc(statusDistribution,String(r.status));
+      if(!r.ok) { inc(errorReasons,reasonOf(r.body)); continue; }
+      const row=Array.isArray(r.body)?r.body[0]:r.body;
+      if(!row || typeof row.subject_present!=='boolean' || typeof row.permission_allowed!=='boolean') { malformedRows++; continue; }
+      if(!row.subject_present) subjectAbsent++;
+      if(!row.permission_allowed) permissionFalse++;
+      if(row.subject_fingerprint) inc(fingerprintDistribution,String(row.subject_fingerprint));
+    }
+  }
+  const elapsed=performance.now()-started;
+  return {
+    status:'GOVERNANCE_WAVE_E2_AUTH_CONTEXT_DIAGNOSTIC',
+    requests:total,concurrency,
+    status_distribution:statusDistribution,
+    error_reason_buckets:errorReasons,
+    subject_absent:subjectAbsent,
+    permission_false:permissionFalse,
+    malformed_rows:malformedRows,
+    subject_fingerprint_distinct:Object.keys(fingerprintDistribution).length,
+    subject_fingerprint_distribution:fingerprintDistribution,
+    elapsed_ms:Number(elapsed.toFixed(2)),
+    throughput_rps:Number((total/(elapsed/1000)).toFixed(2)),
+    secrets_recorded:false
+  };
+}
+
 async function main() {
   assert(AUTH_BASE && DATA_API, 'ISOLATED_NEON_TARGETS_REQUIRED');
-  const email=`wave-e1-${Date.now()}-${crypto.randomBytes(4).toString('hex')}@example.test`;
-  const password=`WaveE1!${crypto.randomBytes(18).toString('base64url')}a1`;
-  const signup=await fetch(`${BASE}/api/auth/sign-up/email`, {method:'POST',headers:{'content-type':'application/json',origin:BASE},body:JSON.stringify({name:'Wave E1 Performance',email,password}),cache:'no-store'});
+  const email=`wave-e2-${Date.now()}-${crypto.randomBytes(4).toString('hex')}@example.test`;
+  const password=`WaveE2!${crypto.randomBytes(18).toString('base64url')}a1`;
+  const signup=await fetch(`${BASE}/api/auth/sign-up/email`, {method:'POST',headers:{'content-type':'application/json',origin:BASE},body:JSON.stringify({name:'Wave E2 Performance',email,password}),cache:'no-store'});
   assert(signup.ok, `SIGNUP_FAILED_${signup.status}_${JSON.stringify(await bodyOf(signup))}`);
   const cookie=cookieHeader(setCookies(signup.headers));
   assert(cookie,'SESSION_COOKIE_MISSING');
@@ -55,6 +104,9 @@ async function main() {
   assert(role.ok,`READ_ONLY_ROLE_BIND_FAILED_${role.status}_${JSON.stringify(role.body)}`);
   const roleRow=Array.isArray(role.body)?role.body[0]:role.body;
   assert(roleRow?.role_key==='read_only_executive','WRONG_VALIDATION_ROLE');
+
+  const authContext=await authContextDiagnostic(jwt);
+  console.log(JSON.stringify(authContext));
 
   const integrity=await rpc(jwt,'api_d2','audit_integrity_probe',{p_tenant_id:TENANT_A});
   assert(integrity.ok,`AUDIT_INTEGRITY_RPC_FAILED_${integrity.status}_${JSON.stringify(integrity.body)}`);
@@ -126,7 +178,8 @@ async function main() {
     elapsed_ms:Number(elapsed.toFixed(2)),throughput_rps:Number((total/(elapsed/1000)).toFixed(2))
   };
   const checkpoint={
-    status:'GOVERNANCE_WAVE_E1_LOAD_CHECKPOINT',isolated:true,tenant:TENANT_A,
+    status:'GOVERNANCE_WAVE_E2_LOAD_CHECKPOINT',isolated:true,tenant:TENANT_A,
+    auth_context:authContext,
     validation_rbac:{role:'read_only_executive',permission:'audit.read',mutation_capability:false},
     audit_integrity:{update_blocked:ir.update_blocked,delete_blocked:ir.delete_blocked,row_intact:ir.row_intact,event_count:Number(ir.event_count),chained_count:Number(ir.chained_count),chain_reproducible:ir.chain_reproducible},
     admin:{samples:admin.length,p50_ms:pctl(admin,50),p95_ms:adminP95,threshold_ms:800},
