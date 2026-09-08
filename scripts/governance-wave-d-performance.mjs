@@ -119,4 +119,10 @@ async function main() {
   assert(fs.statSync(EVIDENCE_PATH).size>0,'PERFORMANCE_EVIDENCE_FILE_EMPTY');
   console.log(line);
 }
-main().catch(e=>{console.error(JSON.stringify({status:'GOVERNANCE_WAVE_D_PERFORMANCE_FAIL',reason:String(e?.message||e)}));process.exit(1)});
+
+try {
+  await main();
+} catch (e) {
+  console.error(JSON.stringify({status:'GOVERNANCE_WAVE_D_PERFORMANCE_FAIL',reason:String(e?.message||e)}));
+  process.exit(1);
+}
