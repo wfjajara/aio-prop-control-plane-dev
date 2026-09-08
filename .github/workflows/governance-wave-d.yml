@@ -59,7 +59,12 @@ jobs:
           exit 1
 
       - name: Audit integrity admin search and load baseline
-        run: node scripts/governance-wave-d-performance.mjs | tee /tmp/wave-d-performance.log
+        run: |
+          set -euo pipefail
+          AIO_WAVE_D_PERF_RESULT=/tmp/wave-d-performance-result.json node scripts/governance-wave-d-performance.mjs
+          test -s /tmp/wave-d-performance-result.json
+          cat /tmp/wave-d-performance-result.json | tee /tmp/wave-d-performance.log
+          grep -q 'GOVERNANCE_WAVE_D_PERFORMANCE_PASS' /tmp/wave-d-performance.log
 
       - name: Synthetic SLO alert and paging readback
         run: node scripts/governance-wave-c-incident-test.mjs | tee /tmp/wave-d-synthetic-slo.log
@@ -82,6 +87,7 @@ jobs:
           mkdir -p /tmp/governance-wave-d-evidence
           cp /tmp/wave-d-query-review.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp /tmp/wave-d-performance.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          cp /tmp/wave-d-performance-result.json /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp /tmp/wave-d-synthetic-slo.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp /tmp/wave-d-observability.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp /tmp/wave-d-normal-canary.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
