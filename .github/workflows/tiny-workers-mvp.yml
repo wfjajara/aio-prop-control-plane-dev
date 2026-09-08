@@ -14,6 +14,7 @@ on:
       - 'scripts/tiny-workers-performance-benchmark.mjs'
       - 'scripts/tiny-workers-frozen-live-cohort-benchmark.mjs'
       - 'scripts/tiny-workers-multi-firm-live-cohort.mjs'
+      - 'scripts/tiny-workers-multi-firm-blocker-expansion.mjs'
       - 'docs/architecture/aio-research-performance-standard-v1.md'
       - '.github/workflows/tiny-workers-mvp.yml'
 
@@ -53,6 +54,9 @@ jobs:
 
       - name: Multi-firm live cohort gate
         run: node scripts/tiny-workers-multi-firm-live-cohort.mjs
+
+      - name: Multi-firm blocker expansion gate
+        run: node scripts/tiny-workers-multi-firm-blocker-expansion.mjs
 
       - name: Next build
         run: npm run build
