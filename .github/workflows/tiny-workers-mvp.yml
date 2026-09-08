@@ -10,6 +10,7 @@ on:
       - 'app/api/tiny-workers/**'
       - 'scripts/tiny-workers-mvp-smoke.mjs'
       - 'scripts/tiny-workers-pilot.mjs'
+      - 'scripts/tiny-workers-live-source-pilot.mjs'
       - '.github/workflows/tiny-workers-mvp.yml'
 
 permissions:
@@ -34,8 +35,11 @@ jobs:
       - name: Smoke test
         run: node scripts/tiny-workers-mvp-smoke.mjs
 
-      - name: Pilot gate
+      - name: Structural pilot gate
         run: node scripts/tiny-workers-pilot.mjs
+
+      - name: Live source pilot gate
+        run: node scripts/tiny-workers-live-source-pilot.mjs
 
       - name: Next build
         run: npm run build
