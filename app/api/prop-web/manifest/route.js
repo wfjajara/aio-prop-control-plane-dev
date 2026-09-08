@@ -3,10 +3,22 @@ import crypto from "node:crypto";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const BASE_SHEET_ID = process.env.AIO_PROP_BASE_SHEET_ID || "1Ctfbr9Rk4apHUwcr7DdAUO4RCSCTLS-yZFZLUKsmVCU";
 const STALE_MS = 24 * 60 * 60 * 1000;
 const PAER_CONTRACT_REVISION = process.env.AIO_PAER_CONTRACT_REVISION || "PAER-20260901-BASE-BACKED-READ-ONLY";
 const DECISION_RUNTIME_REVISION = process.env.AIO_DECISION_RUNTIME_REVISION || "DL-20260906-P1D-OUTCOME-READBACK-v01012";
+
+const BRIDGE_RANGE_KEYS = [
+  "trace",
+  "firms",
+  "strict",
+  "sources",
+  "availability",
+  "eus",
+  "rankings",
+  "changes",
+  "s0",
+  "reset"
+];
 
 function headers() {
   return {
@@ -18,32 +30,91 @@ function headers() {
   };
 }
 function json(body, status = 200) { return new Response(JSON.stringify(body), { status, headers: headers() }); }
-function normalizePrivateKey(v = "") { return v.replace(/\\n/g, "\n"); }
-function b64url(v) { return (Buffer.isBuffer(v) ? v : Buffer.from(v)).toString("base64").replace(/\+/g,"-").replace(/\//g,"_").replace(/=+$/g,""); }
 function digest(v) { return crypto.createHash("sha256").update(JSON.stringify(v)).digest("hex"); }
 
-async function googleAccessToken() {
-  const email = process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL;
-  const privateKey = normalizePrivateKey(process.env.GOOGLE_PRIVATE_KEY || "");
-  if (!email || !privateKey) { const e = new Error("GOOGLE_CREDENTIALS_NOT_CONFIGURED"); e.code = "GOOGLE_CREDENTIALS_NOT_CONFIGURED"; throw e; }
-  const now = Math.floor(Date.now() / 1000);
-  const h = b64url(JSON.stringify({ alg:"RS256", typ:"JWT" }));
-  const c = b64url(JSON.stringify({ iss:email, scope:"https://www.googleapis.com/auth/spreadsheets.readonly", aud:"https://oauth2.googleapis.com/token", iat:now-30, exp:now+3600 }));
-  const unsigned = `${h}.${c}`;
-  const assertion = `${unsigned}.${b64url(crypto.sign("RSA-SHA256", Buffer.from(unsigned), privateKey))}`;
-  const res = await fetch("https://oauth2.googleapis.com/token", { method:"POST", headers:{"content-type":"application/x-www-form-urlencoded"}, body:new URLSearchParams({ grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }), cache:"no-store" });
-  if (!res.ok) { const e = new Error(`GOOGLE_TOKEN_FAILED:${res.status}`); e.code = "GOOGLE_TOKEN_FAILED"; throw e; }
-  return (await res.json()).access_token;
+async function bridgeReadRanges() {
+  const bridgeUrl = String(process.env.AIO_PROP_APPS_SCRIPT_URL || "").trim();
+  const bridgeSecret = String(process.env.AIO_PROP_APPS_SCRIPT_SECRET || "");
+  if (!bridgeUrl || !bridgeSecret) {
+    const e = new Error("APPS_SCRIPT_BRIDGE_NOT_CONFIGURED");
+    e.code = "APPS_SCRIPT_BRIDGE_NOT_CONFIGURED";
+    throw e;
+  }
+
+  let parsedUrl;
+  try {
+    parsedUrl = new URL(bridgeUrl);
+  } catch {
+    const e = new Error("APPS_SCRIPT_BRIDGE_URL_INVALID");
+    e.code = "APPS_SCRIPT_BRIDGE_URL_INVALID";
+    throw e;
+  }
+  if (parsedUrl.protocol !== "https:" || !/\.google\.com$/i.test(parsedUrl.hostname)) {
+    const e = new Error("APPS_SCRIPT_BRIDGE_URL_NOT_GOOGLE");
+    e.code = "APPS_SCRIPT_BRIDGE_URL_NOT_GOOGLE";
+    throw e;
+  }
+
+  const res = await fetch(bridgeUrl, {
+    method: "POST",
+    headers: { "content-type": "application/json; charset=utf-8" },
+    body: JSON.stringify({
+      secret: bridgeSecret,
+      action: "read_manifest_ranges",
+      range_keys: BRIDGE_RANGE_KEYS
+    }),
+    cache: "no-store",
+    redirect: "follow"
+  });
+
+  let body;
+  try {
+    body = await res.json();
+  } catch {
+    const e = new Error(`APPS_SCRIPT_BRIDGE_INVALID_JSON:${res.status}`);
+    e.code = "APPS_SCRIPT_BRIDGE_INVALID_JSON";
+    throw e;
+  }
+
+  if (!res.ok) {
+    const e = new Error(`APPS_SCRIPT_BRIDGE_HTTP_FAILED:${res.status}`);
+    e.code = "APPS_SCRIPT_BRIDGE_HTTP_FAILED";
+    throw e;
+  }
+  if (body?.status === "UNAUTHORIZED") {
+    const e = new Error("APPS_SCRIPT_BRIDGE_UNAUTHORIZED");
+    e.code = "APPS_SCRIPT_BRIDGE_UNAUTHORIZED";
+    throw e;
+  }
+  if (body?.status !== "BRIDGE_READ_PASS") {
+    const e = new Error(`APPS_SCRIPT_BRIDGE_NOT_READY:${body?.status || "UNKNOWN"}`);
+    e.code = "APPS_SCRIPT_BRIDGE_NOT_READY";
+    throw e;
+  }
+  if (!body?.ranges || typeof body.ranges !== "object") {
+    const e = new Error("APPS_SCRIPT_BRIDGE_RANGES_MISSING");
+    e.code = "APPS_SCRIPT_BRIDGE_RANGES_MISSING";
+    throw e;
+  }
+
+  for (const key of BRIDGE_RANGE_KEYS) {
+    if (!Array.isArray(body.ranges[key])) {
+      const e = new Error(`APPS_SCRIPT_BRIDGE_RANGE_MISSING:${key}`);
+      e.code = "APPS_SCRIPT_BRIDGE_RANGE_MISSING";
+      throw e;
+    }
+  }
+
+  return {
+    ranges: body.ranges,
+    bridge: {
+      manifest_version: body.manifest_version || null,
+      spreadsheet_name: body.spreadsheet_name || null,
+      checked_at: body.checked_at || null
+    }
+  };
 }
-async function googleJson(url, token) {
-  const res = await fetch(url, { headers:{ authorization:`Bearer ${token}` }, cache:"no-store" });
-  if (!res.ok) { const e = new Error(`GOOGLE_SHEETS_FAILED:${res.status}`); e.code = res.status === 403 ? "BASE_ACCESS_DENIED" : "GOOGLE_SHEETS_FAILED"; throw e; }
-  return res.json();
-}
-async function readRange(token, a1) {
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(BASE_SHEET_ID)}/values/${encodeURIComponent(a1)}?majorDimension=ROWS&valueRenderOption=FORMATTED_VALUE`;
-  return (await googleJson(url, token)).values || [];
-}
+
 function table(values = []) {
   if (!values.length) return [];
   const hs = values[0].map(h => String(h || "").trim());
@@ -94,10 +165,11 @@ export async function GET(request) {
   const expectedBuild = String(url.searchParams.get("build") || "").trim() || null;
   const expectedDataVersion = String(url.searchParams.get("data") || "").trim() || null;
   try {
-    const token = await googleAccessToken();
-    const [traceV, firmsV, strictV, sourcesV, availV, eusV, rankingsV, changesV, s0V, resetV] = await Promise.all([
-      readRange(token, "'Execution_Trace_Log'!A:R"), readRange(token, "'Cadastro_Mestre'!A:A"), readRange(token, "'Strict_Resolution_Queue'!A:AB"), readRange(token, "'Sources'!A:A"), readRange(token, "'Availability_Gate'!A:Z"), readRange(token, "'Economic_Utility'!A:AZ"), readRange(token, "'Materialized_Rankings'!A:AZ"), readRange(token, "'Recent_Material_Changes'!A:AZ"), readRange(token, "'Final_Decision_S0_Revalidation_v1'!A:AB"), readRange(token, "'Research_Mission_Reset_Watch_v1'!A:T")
-    ]);
+    const bridgeResult = await bridgeReadRanges();
+    const r = bridgeResult.ranges;
+    const traceV = r.trace, firmsV = r.firms, strictV = r.strict, sourcesV = r.sources, availV = r.availability;
+    const eusV = r.eus, rankingsV = r.rankings, changesV = r.changes, s0V = r.s0, resetV = r.reset;
+
     const trace = parseTrace(traceV), strict = table(strictV), avail = table(availV), rankings = table(rankingsV), changes = table(changesV), s0 = table(s0V), reset = table(resetV);
     const readback = trace.find(isPropWebReadback) || null;
     const expected = readbackExpected(readback?.result || "");
@@ -112,7 +184,9 @@ export async function GET(request) {
     const dataVersionMatch = expectedDataVersion ? expected.data_version === expectedDataVersion : true;
     const internalPass = Boolean(readback) && rbFresh.state === "CURRENT" && countsMatch && strictState.queue_count === strictState.bucket_sum && rankState.ranks_contiguous && rankState.duplicate_rank_count === 0 && rankState.firm_id_missing_count === 0 && rankState.program_id_missing_count === 0 && dataVersionMatch;
     const core = {
-      schema_version:"AIO_PROP_CANONICAL_MANIFEST_v1", source_chain:["BASE_OFICIAL","ORCHESTRATOR","PAER_READ_ONLY_VIEW","DECISION_LAYER","PROP_WEB"],
+      schema_version:"AIO_PROP_CANONICAL_MANIFEST_v1",
+      source_chain:["BASE_OFICIAL","APPS_SCRIPT_BRIDGE","ORCHESTRATOR","PAER_READ_ONLY_VIEW","DECISION_LAYER","PROP_WEB"],
+      bridge:{ ...bridgeResult.bridge, mode:"GOOGLE_APPS_SCRIPT_BOUND_READ_ONLY_BRIDGE" },
       latest_trace_revision:trace[0] ? { event_id:trace[0].event_id, timestamp:trace[0].timestamp, routine_code:trace[0].routine_code } : null,
       material_propweb_readback:readback ? { event_id:readback.event_id, timestamp:readback.timestamp, run_id:readback.run_id, routine_code:readback.routine_code, expected, freshness:rbFresh } : null,
       live_counts:liveCounts, readback_count_checks:checks,
@@ -120,11 +194,12 @@ export async function GET(request) {
       strict:strictState, ranking:rankState,
       availability:{ s0_hours:24, total_gate_rows:avail.length, ready_to_consider_count:s0Ready.length, rows:s0Ready.map(r=>({rank:r.rank,firm_id:r.firm_id,firm_name:r.firm_name,program_id:r.program_id,verified_at:r.verified_at,decision_state:r.decision_state})) },
       recent_material_changes:{ total_count:changes.length, blocked_orphan_count:orphan.length }, reset_watch:{ row_count:reset.filter(r=>String(r.firm_id||"").trim()).length, rows:reset.filter(r=>String(r.firm_id||"").trim()) },
-      expected_prop_web:{ build_id:expectedBuild, data_version:expectedDataVersion, data_version_match:dataVersionMatch }, guardrails:{ fail_closed:true, no_silent_rerank:true, availability_s0_not_weakened:true, orphan_actions_must_be_blocked_client_side:true },
+      expected_prop_web:{ build_id:expectedBuild, data_version:expectedDataVersion, data_version_match:dataVersionMatch },
+      guardrails:{ fail_closed:true, no_silent_rerank:true, availability_s0_not_weakened:true, orphan_actions_must_be_blocked_client_side:true, no_browser_side_sheets_access:true },
       domain_hashes:{ strict:digest(strict), availability:digest(avail), rankings:digest(rankings), recent_material_changes:digest(changes), s0:digest(s0) }
     };
     const manifestId = `AIOPROP-CM1-${digest(core).slice(0,16).toUpperCase()}`;
-    return json({ ...core, manifest_id:manifestId, status:internalPass?"MANIFEST_READBACK_PASS":"MANIFEST_HOLD", checked_at:checkedAt, source:"GOOGLE_SHEETS_SERVER_SIDE_READ_ONLY" }, internalPass?200:409);
+    return json({ ...core, manifest_id:manifestId, status:internalPass?"MANIFEST_READBACK_PASS":"MANIFEST_HOLD", checked_at:checkedAt, source:"GOOGLE_APPS_SCRIPT_SERVER_SIDE_BRIDGE" }, internalPass?200:409);
   } catch (error) {
     return json({ schema_version:"AIO_PROP_CANONICAL_MANIFEST_v1", status:"STATUS_UNAVAILABLE", reason:error?.code||"CANONICAL_MANIFEST_ERROR", checked_at:checkedAt, fail_closed:true }, 503);
   }
