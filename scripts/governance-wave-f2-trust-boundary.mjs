@@ -24,7 +24,7 @@ function normalizedAudience(aud){if(Array.isArray(aud))return aud.map(String).so
 function inc(o,k){o[k]=(o[k]||0)+1}
 
 async function rpc(dataApi,jwt){
-  const res=await fetch(`${dataApi}/rpc/authz_context_probe_f2`,{
+  const res=await fetch(`${dataApi}/rpc/authz_context_probe_f2_provider`,{
     method:'POST',cache:'no-store',
     headers:{authorization:`Bearer ${jwt}`,accept:'application/json','accept-profile':'api_a2','content-profile':'api_a2','content-type':'application/json'},
     body:'{}'
@@ -39,6 +39,8 @@ function contextFrom(row){
     request_claims_present:row.request_claims_present===true,
     request_headers_present:row.request_headers_present===true,
     authorization_header_present:row.authorization_header_present===true,
+    pg_session_jwk_present:row.pg_session_jwk_present===true,
+    pg_session_jwt_present:row.pg_session_jwt_present===true,
     auth_jwt_call_ok:row.auth_jwt_call_ok===true,
     auth_jwt_present:row.auth_jwt_present===true,
     auth_jwt_sub_present:row.auth_jwt_sub_present===true,
@@ -55,6 +57,7 @@ function classify(meta,jwks,probe){
   if(!probe.ok&&[401,403].includes(probe.http_status))return 'DATA_API_JWT_VERIFICATION_REJECTED';
   if(!probe.ok)return 'DATA_API_PREBIND_PROBE_HTTP_ERROR';
   const p=probe.context||{};
+  if(p.pg_session_jwk_present&&p.request_claims_present&&!p.pg_session_jwt_present&&!p.auth_jwt_sub_present)return 'PG_SESSION_JWT_RUNTIME_GUC_MISSING';
   if(p.authorization_header_present===true&&p.request_claims_present===false&&meta.sub_present&&(!meta.kid_present||jwks.jwt_kid_in_branch_jwks))return 'POSTGREST_CONTEXT_INJECTION_DEFECT';
   if(p.request_claims_present===true&&p.auth_jwt_sub_present===true&&p.auth_user_id_present===false)return 'PG_SESSION_JWT_USER_ID_DEFECT';
   if(p.request_headers_present===true&&p.authorization_header_present===false)return 'AUTHORIZATION_HEADER_CONTEXT_MISSING';
@@ -66,7 +69,7 @@ function classify(meta,jwks,probe){
 async function stressPrebind(dataApi,jwt,expectedRole){
   const status_distribution={};
   const error_code_buckets={};
-  let http_failures=0,malformed_rows=0,role_not_expected=0,request_claims_missing=0,request_headers_missing=0,authorization_header_missing=0,auth_jwt_call_fail=0,auth_jwt_missing=0,auth_jwt_sub_missing=0,auth_user_id_call_fail=0,auth_user_id_missing=0;
+  let http_failures=0,malformed_rows=0,role_not_expected=0,request_claims_missing=0,request_headers_missing=0,authorization_header_missing=0,pg_session_jwk_missing=0,pg_session_jwt_missing=0,jwk_present_jwt_missing=0,auth_jwt_call_fail=0,auth_jwt_missing=0,auth_jwt_sub_missing=0,auth_user_id_call_fail=0,auth_user_id_missing=0;
   const anomaly_samples=[];
   const started=performance.now();
 
@@ -98,53 +101,29 @@ async function stressPrebind(dataApi,jwt,expectedRole){
       if(!p.request_claims_present)request_claims_missing++;
       if(!p.request_headers_present)request_headers_missing++;
       if(!p.authorization_header_present)authorization_header_missing++;
+      if(!p.pg_session_jwk_present)pg_session_jwk_missing++;
+      if(!p.pg_session_jwt_present)pg_session_jwt_missing++;
+      if(p.pg_session_jwk_present&&!p.pg_session_jwt_present)jwk_present_jwt_missing++;
       if(!p.auth_jwt_call_ok)auth_jwt_call_fail++;
       if(!p.auth_jwt_present)auth_jwt_missing++;
       if(!p.auth_jwt_sub_present)auth_jwt_sub_missing++;
       if(!p.auth_user_id_call_ok)auth_user_id_call_fail++;
       if(!p.auth_user_id_present)auth_user_id_missing++;
-      const anomalous=p.role_setting!==expectedRole||!p.request_claims_present||!p.request_headers_present||!p.authorization_header_present||!p.auth_jwt_call_ok||!p.auth_jwt_present||!p.auth_jwt_sub_present||!p.auth_user_id_call_ok||!p.auth_user_id_present;
+      const anomalous=p.role_setting!==expectedRole||!p.request_claims_present||!p.request_headers_present||!p.authorization_header_present||!p.pg_session_jwk_present||!p.pg_session_jwt_present||!p.auth_jwt_call_ok||!p.auth_jwt_present||!p.auth_jwt_sub_present||!p.auth_user_id_call_ok||!p.auth_user_id_present;
       if(anomalous&&anomaly_samples.length<40)anomaly_samples.push({seq,http_status:r.status,...p});
     }
   }
 
   const elapsed=performance.now()-started;
   let classification='CONCURRENT_PREBIND_BOUNDARY_HEALTHY';
-  if(http_failures>0)classification='CONCURRENT_DATA_API_HTTP_ERROR';
+  if(jwk_present_jwt_missing>0&&auth_jwt_sub_missing>0)classification='CONCURRENT_PG_SESSION_JWT_RUNTIME_GUC_MISSING';
+  else if(http_failures>0)classification='CONCURRENT_DATA_API_HTTP_ERROR';
   else if(request_claims_missing>0||request_headers_missing>0||authorization_header_missing>0||auth_jwt_missing>0||auth_jwt_sub_missing>0)classification='CONCURRENT_CONTEXT_INJECTION_DEFECT';
   else if(auth_user_id_call_fail>0||auth_user_id_missing>0)classification='CONCURRENT_PG_SESSION_JWT_USER_ID_DEFECT';
   else if(role_not_expected>0)classification='CONCURRENT_JWT_ROLE_MAPPING_DEFECT';
   else if(auth_jwt_call_fail>0||malformed_rows>0)classification='CONCURRENT_CONTEXT_PROBE_DEFECT';
 
-  return {
-    classification,
-    requests:DIAG_REQUESTS,
-    concurrency:DIAG_CONCURRENCY,
-    status_distribution,
-    error_code_buckets,
-    http_failures,
-    malformed_rows,
-    role_not_expected,
-    request_claims_missing,
-    request_headers_missing,
-    authorization_header_missing,
-    auth_jwt_call_fail,
-    auth_jwt_missing,
-    auth_jwt_sub_missing,
-    auth_user_id_call_fail,
-    auth_user_id_missing,
-    anomaly_samples,
-    elapsed_ms:Number(elapsed.toFixed(2)),
-    throughput_rps:Number((DIAG_REQUESTS/(elapsed/1000)).toFixed(2)),
-    retry_added:false,
-    tolerance_changed:false,
-    membership_required:false,
-    subject_has_permission_called:false,
-    authorization_value_recorded:false,
-    headers_recorded:false,
-    subject_recorded:false,
-    pii_recorded:false
-  };
+  return {classification,requests:DIAG_REQUESTS,concurrency:DIAG_CONCURRENCY,status_distribution,error_code_buckets,http_failures,malformed_rows,role_not_expected,request_claims_missing,request_headers_missing,authorization_header_missing,pg_session_jwk_missing,pg_session_jwt_missing,jwk_present_jwt_missing,auth_jwt_call_fail,auth_jwt_missing,auth_jwt_sub_missing,auth_user_id_call_fail,auth_user_id_missing,anomaly_samples,elapsed_ms:Number(elapsed.toFixed(2)),throughput_rps:Number((DIAG_REQUESTS/(elapsed/1000)).toFixed(2)),retry_added:false,tolerance_changed:false,membership_required:false,subject_has_permission_called:false,jwk_value_recorded:false,jwt_runtime_value_recorded:false,authorization_value_recorded:false,headers_recorded:false,subject_recorded:false,pii_recorded:false};
 }
 
 async function inspectTarget(t){
@@ -152,7 +131,6 @@ async function inspectTarget(t){
   const origin=new URL(t.auth_base).origin;
   const email=`wave-f2-${t.label}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}@example.test`;
   const password=`WaveF2!${crypto.randomBytes(18).toString('base64url')}a1`;
-
   const jwksRes=await fetch(`${t.auth_base}/.well-known/jwks.json`,{headers:{accept:'application/json'},cache:'no-store'});
   const jwksBody=await bodyOf(jwksRes);
   const signup=await fetch(`${t.auth_base}/sign-up/email`,{method:'POST',cache:'no-store',headers:{'content-type':'application/json',accept:'application/json',origin},body:JSON.stringify({name:'Wave F.2 Trust Boundary Diagnostic',email,password})});
@@ -177,18 +155,14 @@ async function inspectTarget(t){
   const context=contextFrom(row);
   const probe={ok:probeRaw.ok,http_status:probeRaw.status,reason:probeRaw.ok?'OK':safeReason(probeRaw.body),context};
   const classification=classify(meta,jwks,probe);
-  const concurrent_prebind=classification==='BOUNDARY_HEALTHY'?await stressPrebind(t.data_api,jwt,meta.role):{classification:'SKIPPED_STATIC_BOUNDARY_NOT_HEALTHY',requests:0,concurrency:DIAG_CONCURRENCY};
-
-  return {label:t.label,branch_id:t.branch_id,auth_host:new URL(t.auth_base).host,data_api_host:new URL(t.data_api).host,jwt_metadata:meta,jwks,prebind_probe:probe,classification,concurrent_prebind,authorization_value_recorded:false,headers_recorded:false,promotion_credit:false};
+  const concurrent_prebind=await stressPrebind(t.data_api,jwt,meta.role);
+  return {label:t.label,branch_id:t.branch_id,auth_host:new URL(t.auth_base).host,data_api_host:new URL(t.data_api).host,jwt_metadata:meta,jwks,provider_guc_probe:probe,classification,concurrent_prebind,authorization_value_recorded:false,headers_recorded:false,jwk_value_recorded:false,jwt_runtime_value_recorded:false,promotion_credit:false};
 }
 
 function aggregate(results){
-  const c=results.find(r=>r.label==='wave_c');
-  const f=results.find(r=>r.label==='wave_f1');
-  const healthy=r=>r?.classification==='BOUNDARY_HEALTHY'&&r?.concurrent_prebind?.classification==='CONCURRENT_PREBIND_BOUNDARY_HEALTHY';
-  if(healthy(c)&&healthy(f))return 'BOTH_CONCURRENT_PREBIND_BOUNDARIES_HEALTHY';
-  const state=r=>`${r?.classification||'UNKNOWN'}__${r?.concurrent_prebind?.classification||'UNKNOWN'}`;
-  return `C_${state(c)}__F1_${state(f)}`;
+  const states=results.map(r=>`${r.label.toUpperCase()}_${r.classification}__${r.concurrent_prebind?.classification||'UNKNOWN'}`);
+  const healthy=results.every(r=>r.classification==='BOUNDARY_HEALTHY'&&r.concurrent_prebind?.classification==='CONCURRENT_PREBIND_BOUNDARY_HEALTHY');
+  return healthy?'BOTH_CONCURRENT_PREBIND_BOUNDARIES_HEALTHY':states.join('__');
 }
 
 async function main(){
@@ -196,14 +170,14 @@ async function main(){
   for(const target of targets)results.push(await inspectTarget(target));
   const comparison=aggregate(results);
   const pass=comparison==='BOTH_CONCURRENT_PREBIND_BOUNDARIES_HEALTHY';
-  const out={status:pass?'GOVERNANCE_WAVE_F2_TRUST_BOUNDARY_PASS':'GOVERNANCE_WAVE_F2_TRUST_BOUNDARY_FAIL',comparison,targets:results,no_membership_required:true,subject_has_permission_called:false,diagnostic_prebind_requests:DIAG_REQUESTS,diagnostic_prebind_concurrency:DIAG_CONCURRENCY,retry_added:false,tolerance_changed:false,load_changed:false,production_mutation:false,promotion_credit:false,jwt_recorded:false,cookie_recorded:false,subject_recorded:false,authorization_value_recorded:false,pii_recorded:false};
+  const out={status:pass?'GOVERNANCE_WAVE_F2_TRUST_BOUNDARY_PASS':'GOVERNANCE_WAVE_F2_TRUST_BOUNDARY_FAIL',comparison,targets:results,no_membership_required:true,subject_has_permission_called:false,diagnostic_prebind_requests:DIAG_REQUESTS,diagnostic_prebind_concurrency:DIAG_CONCURRENCY,retry_added:false,tolerance_changed:false,load_changed:false,production_mutation:false,promotion_credit:false,jwk_value_recorded:false,jwt_runtime_value_recorded:false,jwt_recorded:false,cookie_recorded:false,subject_recorded:false,authorization_value_recorded:false,pii_recorded:false};
   fs.writeFileSync(OUT,`${JSON.stringify(out)}\n`,'utf8');
   (pass?console.log:console.error)(JSON.stringify(out));
   if(!pass)process.exit(1);
 }
 
 try{await main()}catch(e){
-  const out={status:'GOVERNANCE_WAVE_F2_TRUST_BOUNDARY_FAIL',comparison:'DIAGNOSTIC_EXECUTION_ERROR',reason:redact(e?.message||e),diagnostic_prebind_requests:DIAG_REQUESTS,diagnostic_prebind_concurrency:DIAG_CONCURRENCY,production_mutation:false,promotion_credit:false,jwt_recorded:false,cookie_recorded:false,subject_recorded:false,authorization_value_recorded:false,pii_recorded:false};
+  const out={status:'GOVERNANCE_WAVE_F2_TRUST_BOUNDARY_FAIL',comparison:'DIAGNOSTIC_EXECUTION_ERROR',reason:redact(e?.message||e),diagnostic_prebind_requests:DIAG_REQUESTS,diagnostic_prebind_concurrency:DIAG_CONCURRENCY,production_mutation:false,promotion_credit:false,jwk_value_recorded:false,jwt_runtime_value_recorded:false,jwt_recorded:false,cookie_recorded:false,subject_recorded:false,authorization_value_recorded:false,pii_recorded:false};
   try{fs.writeFileSync(OUT,`${JSON.stringify(out)}\n`,'utf8')}catch{}
   console.error(JSON.stringify(out));
   process.exit(1);
