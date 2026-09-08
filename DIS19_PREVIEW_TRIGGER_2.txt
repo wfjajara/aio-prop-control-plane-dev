@@ -1,0 +1,1 @@
+Exact candidate head retrigger after closure harness materialization.
