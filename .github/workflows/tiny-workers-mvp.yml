@@ -17,6 +17,7 @@ on:
       - 'scripts/tiny-workers-multi-firm-blocker-expansion.mjs'
       - 'scripts/tiny-workers-multi-jurisdiction-registry-cohort.mjs'
       - 'scripts/tiny-workers-full-mesh-live-benchmark.mjs'
+      - 'scripts/tiny-workers-end-to-end-stress-benchmark.mjs'
       - 'docs/architecture/aio-research-performance-standard-v1.md'
       - '.github/workflows/tiny-workers-mvp.yml'
 
@@ -26,7 +27,7 @@ permissions:
 jobs:
   acceptance:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -65,6 +66,9 @@ jobs:
 
       - name: Full-mesh live benchmark gate
         run: node scripts/tiny-workers-full-mesh-live-benchmark.mjs
+
+      - name: End-to-end stress benchmark gate
+        run: node scripts/tiny-workers-end-to-end-stress-benchmark.mjs
 
       - name: Next build
         run: npm run build
