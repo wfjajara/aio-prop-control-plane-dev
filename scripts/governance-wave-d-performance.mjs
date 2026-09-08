@@ -1,8 +1,10 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 
 const BASE = process.env.AIO_E2E_BASE_URL || 'http://localhost:3000';
 const AUTH_BASE = process.env.NEON_AUTH_BASE_URL;
 const DATA_API = process.env.NEON_DATA_API_URL;
+const EVIDENCE_PATH = process.env.AIO_WAVE_D_PERF_RESULT || '/tmp/wave-d-performance-result.json';
 const TENANT_A = '82b1109c-cfac-407b-a722-b80c1255732e';
 
 function assert(v, m) { if (!v) throw new Error(m); }
@@ -103,7 +105,7 @@ async function main() {
 
   await fetch(`${BASE}/api/auth/sign-out`,{method:'POST',headers:{cookie,'content-type':'application/json',origin:BASE},body:'{}',cache:'no-store'}).catch(()=>{});
 
-  console.log(JSON.stringify({
+  const result={
     status:'GOVERNANCE_WAVE_D_PERFORMANCE_PASS',
     isolated:true,
     tenant:TENANT_A,
@@ -111,6 +113,10 @@ async function main() {
     admin:{samples:admin.length,p50_ms:pctl(admin,50),p95_ms:adminP95,threshold_ms:800},
     search:{samples:search.length,p50_ms:pctl(search,50),p95_ms:searchP95,threshold_ms:800,pagination:'limit<=50 + offset exercised'},
     load:{requests:total,concurrency,error_rate_pct:errorRate,p50_ms:pctl(loadTimes,50),p95_ms:pctl(loadTimes,95),elapsed_ms:Number(elapsed.toFixed(2)),throughput_rps:Number((total/(elapsed/1000)).toFixed(2))}
-  }));
+  };
+  const line=JSON.stringify(result);
+  fs.writeFileSync(EVIDENCE_PATH, `${line}\n`, 'utf8');
+  assert(fs.statSync(EVIDENCE_PATH).size>0,'PERFORMANCE_EVIDENCE_FILE_EMPTY');
+  console.log(line);
 }
 main().catch(e=>{console.error(JSON.stringify({status:'GOVERNANCE_WAVE_D_PERFORMANCE_FAIL',reason:String(e?.message||e)}));process.exit(1)});
