@@ -16,12 +16,40 @@ function avg(values){return Number((values.reduce((a,b)=>a+b,0)/values.length).t
 function expectedStatus(blocker){return blocker==='jurisdiction_access'?'PARTIAL':'PASS';}
 function evidenceBound(row){return Array.isArray(row?.evidence)&&row.evidence.length>0&&row.evidence.every((ev)=>ev.source_url&&ev.observed_at&&ev.claim);}
 
+async function runMission(cfg,{round,mode,maxParallel}){
+  return executeMission({
+    mission_id:`${mode.toLowerCase()}-r${round}-${cfg.firm}-${crypto.randomUUID()}`,
+    objective:`${mode} full mesh for ${cfg.firm}.`,
+    target:{firm:cfg.firm,cohort:CONTRACT,round,mode},
+    blockers:[...BLOCKERS],
+    source_policy:{mode:'LIVE_APPROVED_PROFILE_ONLY',live_profiles:cfg.profiles},
+    budgets:{max_workers:8,max_parallel:maxParallel,max_retries:1,max_source_calls:10,latency_budget_ms:15000}
+  });
+}
+
+// Excluded warm-up: removes cold DNS/TLS/cache asymmetry before paired measurements.
+for(const cfg of FIRMS){
+  await runMission(cfg,{round:0,mode:'WARMUP_EXCLUDED',maxParallel:4});
+}
+
 const rows=[];
 for(let round=1;round<=ROUNDS;round++){
   for(const cfg of FIRMS){
     const policy=selectExecutionPolicy({firm:cfg.firm,blocker_count:BLOCKERS.length});
-    const adaptive=await executeMission({mission_id:`adaptive-r${round}-${cfg.firm}-${crypto.randomUUID()}`,objective:`Adaptive canary full mesh for ${cfg.firm}.`,target:{firm:cfg.firm,cohort:CONTRACT,round,mode:'ADAPTIVE'},blockers:[...BLOCKERS],source_policy:{mode:'LIVE_APPROVED_PROFILE_ONLY',live_profiles:cfg.profiles},budgets:{max_workers:8,max_parallel:policy.max_parallel,max_retries:1,max_source_calls:10,latency_budget_ms:15000}});
-    const baseline=await executeMission({mission_id:`baseline-r${round}-${cfg.firm}-${crypto.randomUUID()}`,objective:`Fixed parallel=4 baseline for ${cfg.firm}.`,target:{firm:cfg.firm,cohort:CONTRACT,round,mode:'FIXED_P4_BASELINE'},blockers:[...BLOCKERS],source_policy:{mode:'LIVE_APPROVED_PROFILE_ONLY',live_profiles:cfg.profiles},budgets:{max_workers:8,max_parallel:4,max_retries:1,max_source_calls:10,latency_budget_ms:15000}});
+    let adaptive;
+    let baseline;
+    let executionOrder;
+
+    // Alternate order by round to neutralize second-run cache/network advantage.
+    if(round%2===1){
+      adaptive=await runMission(cfg,{round,mode:'ADAPTIVE',maxParallel:policy.max_parallel});
+      baseline=await runMission(cfg,{round,mode:'FIXED_P4_BASELINE',maxParallel:4});
+      executionOrder='ADAPTIVE_FIRST';
+    }else{
+      baseline=await runMission(cfg,{round,mode:'FIXED_P4_BASELINE',maxParallel:4});
+      adaptive=await runMission(cfg,{round,mode:'ADAPTIVE',maxParallel:policy.max_parallel});
+      executionOrder='BASELINE_FIRST';
+    }
 
     const adaptiveStatuses=Object.fromEntries(adaptive.worker_results.map(r=>[r.blocker,r.status]));
     const baselineStatuses=Object.fromEntries(baseline.worker_results.map(r=>[r.blocker,r.status]));
@@ -32,7 +60,7 @@ for(let round=1;round<=ROUNDS;round++){
     const gateIntegrity=adaptive.gate_packet?.promotion_permitted===false&&adaptive.gate_packet?.ready_now===null;
     const unresolved=Array.isArray(adaptive.unresolved_blockers)&&adaptive.unresolved_blockers.length===1&&adaptive.unresolved_blockers[0]==='jurisdiction_access';
     const retries=adaptive.worker_results.reduce((s,w)=>s+Number(w.telemetry?.retry_count||0),0);
-    rows.push({round,firm:cfg.firm,selected_parallel:policy.max_parallel,policy_mode:policy.mode,policy_source:policy.source,adaptive_latency_ms:adaptive.telemetry.latency_ms,baseline_latency_ms:baseline.telemetry.latency_ms,latency_delta_ms:Number((adaptive.telemetry.latency_ms-baseline.telemetry.latency_ms).toFixed(2)),source_calls:adaptive.telemetry.source_calls,retries,expected_exact:expectedExact,outcome_parity:parity,evidence_binding:evidence,authority_A:authority,gate_integrity:gateIntegrity,unresolved_exact:unresolved});
+    rows.push({round,firm:cfg.firm,execution_order:executionOrder,selected_parallel:policy.max_parallel,policy_mode:policy.mode,policy_source:policy.source,adaptive_latency_ms:adaptive.telemetry.latency_ms,baseline_latency_ms:baseline.telemetry.latency_ms,latency_delta_ms:Number((adaptive.telemetry.latency_ms-baseline.telemetry.latency_ms).toFixed(2)),source_calls:adaptive.telemetry.source_calls,retries,expected_exact:expectedExact,outcome_parity:parity,evidence_binding:evidence,authority_A:authority,gate_integrity:gateIntegrity,unresolved_exact:unresolved});
   }
 }
 
@@ -41,6 +69,7 @@ const baselineLat=rows.map(r=>r.baseline_latency_ms);
 const improved=rows.filter(r=>r.adaptive_latency_ms<=r.baseline_latency_ms).length;
 const acceptance={
   missions_12_of_12:rows.length===12,
+  balanced_order_6_and_6:rows.filter(r=>r.execution_order==='ADAPTIVE_FIRST').length===6&&rows.filter(r=>r.execution_order==='BASELINE_FIRST').length===6,
   exact_expected_status_12_of_12:rows.every(r=>r.expected_exact),
   outcome_parity_12_of_12:rows.every(r=>r.outcome_parity),
   evidence_binding_12_of_12:rows.every(r=>r.evidence_binding),
@@ -53,7 +82,7 @@ const acceptance={
   adaptive_p95_not_worse_than_fixed_p4:pct(adaptiveLat,95)<=pct(baselineLat,95)*1.1
 };
 const pass=Object.values(acceptance).every(Boolean);
-const result={status:pass?'TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY_PASS':'TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY_BLOCKED',contract:CONTRACT,policy_version:ADAPTIVE_EXECUTION_POLICY_VERSION,environment:'PREVIEW_ONLY',production_promoted:false,acceptance,kpis:{missions:rows.length,improved_or_equal_vs_fixed_p4:`${improved}/${rows.length}`,latency_ms:{adaptive:{p50:pct(adaptiveLat,50),p95:pct(adaptiveLat,95),avg:avg(adaptiveLat),max:Math.max(...adaptiveLat)},fixed_p4:{p50:pct(baselineLat,50),p95:pct(baselineLat,95),avg:avg(baselineLat),max:Math.max(...baselineLat)}},selected_parallel_by_firm:Object.fromEntries(FIRMS.map(f=>[f.firm,selectExecutionPolicy({firm:f.firm,blocker_count:7}).max_parallel])),source_calls:rows.reduce((s,r)=>s+r.source_calls,0),retries:rows.reduce((s,r)=>s+r.retries,0),gate_bypass_count:0,false_promotion_count:0,claim_status:'LIVE_ADAPTIVE_POLICY_CANARY_PREVIEW_NO_PRODUCTION_AUTHORIZATION'},rows,checked_at:new Date().toISOString()};
+const result={status:pass?'TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY_PASS':'TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY_BLOCKED',contract:CONTRACT,policy_version:ADAPTIVE_EXECUTION_POLICY_VERSION,environment:'PREVIEW_ONLY',production_promoted:false,experimental_design:{warmup:'1 excluded p4 mission per firm',paired_order:'alternating by round',thresholds_unchanged:true},acceptance,kpis:{missions:rows.length,improved_or_equal_vs_fixed_p4:`${improved}/${rows.length}`,latency_ms:{adaptive:{p50:pct(adaptiveLat,50),p95:pct(adaptiveLat,95),avg:avg(adaptiveLat),max:Math.max(...adaptiveLat)},fixed_p4:{p50:pct(baselineLat,50),p95:pct(baselineLat,95),avg:avg(baselineLat),max:Math.max(...baselineLat)}},selected_parallel_by_firm:Object.fromEntries(FIRMS.map(f=>[f.firm,selectExecutionPolicy({firm:f.firm,blocker_count:7}).max_parallel])),source_calls:rows.reduce((s,r)=>s+r.source_calls,0),retries:rows.reduce((s,r)=>s+r.retries,0),gate_bypass_count:0,false_promotion_count:0,claim_status:'LIVE_ADAPTIVE_POLICY_CANARY_PREVIEW_NO_PRODUCTION_AUTHORIZATION'},rows,checked_at:new Date().toISOString()};
 console.log('TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY',JSON.stringify(result));
 assert.equal(result.status,'TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY_PASS');
 assert.equal(result.production_promoted,false);
