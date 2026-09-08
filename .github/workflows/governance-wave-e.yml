@@ -1,0 +1,93 @@
+name: Governance Wave E Controls
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NEON_AUTH_BASE_URL: https://ep-winter-morning-acam5jxe.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth
+  NEON_DATA_API_URL: https://ep-winter-morning-acam5jxe.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1
+  AIO_GOVERNANCE_TEST_MODE: '1'
+  AIO_E2E_BASE_URL: http://localhost:3000
+  AIO_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  governance-wave-e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Verify checkout identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${AIO_COMMIT_SHA}"
+          echo "GOVERNANCE_WAVE_E_EXACT_HEAD=${AIO_COMMIT_SHA}"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install exactly from tracked lockfile
+        run: npm ci --ignore-scripts --no-fund
+
+      - name: Production build
+        run: npm run build
+
+      - name: Start isolated production-equivalent server
+        run: |
+          AIO_VALIDATION_HEAD_SHA="${AIO_COMMIT_SHA}" VERCEL_ENV=production PORT=3000 npm start > /tmp/wave-e-server.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health/live >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/wave-e-server.log
+          exit 1
+
+      - name: Reopen audit admin search and load gates
+        run: |
+          set -euo pipefail
+          AIO_WAVE_D_PERF_RESULT=/tmp/wave-e-performance.json node scripts/governance-wave-d-performance.mjs
+          test -s /tmp/wave-e-performance.json
+          cat /tmp/wave-e-performance.json | tee /tmp/wave-e-performance.log
+          grep -q 'GOVERNANCE_WAVE_D_PERFORMANCE_PASS' /tmp/wave-e-performance.log
+
+      - name: Regress query pagination gate
+        run: node scripts/governance-wave-d-query-review.mjs | tee /tmp/wave-e-query-review.log
+
+      - name: Exact-head normal canary
+        run: |
+          node - <<'NODE' | tee /tmp/wave-e-canary.log
+          const r=await fetch('http://localhost:3000/api/ops/canary?samples=10',{cache:'no-store'});
+          const d=await r.json();
+          if(!r.ok||d.status!=='CANARY_PASS'||d.commit_sha!==process.env.AIO_COMMIT_SHA) process.exit(1);
+          console.log(JSON.stringify({status:'GOVERNANCE_WAVE_E_CANARY_PASS',availability_pct:d.availability_pct,error_rate_pct:d.error_rate_pct,p95_ms:d.p95_ms,commit_sha:d.commit_sha}));
+          NODE
+
+      - name: Collect Wave E evidence
+        if: always()
+        run: |
+          mkdir -p /tmp/governance-wave-e-evidence
+          cp /tmp/wave-e-performance.json /tmp/governance-wave-e-evidence/ 2>/dev/null || true
+          cp /tmp/wave-e-performance.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
+          cp /tmp/wave-e-query-review.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
+          cp /tmp/wave-e-canary.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
+          cp /tmp/wave-e-server.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
+          printf '%s\n' "head_sha=${AIO_COMMIT_SHA}" "checkout_sha=$(git rev-parse HEAD)" "isolated_branch=br-proud-term-acj06bs5" "production_mutation=false" > /tmp/governance-wave-e-evidence/meta.txt
+
+      - name: Upload Wave E evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: governance-wave-e-evidence-${{ github.run_id }}
+          path: /tmp/governance-wave-e-evidence
+          retention-days: 14
