@@ -1,9 +1,9 @@
 -- Governance Concurrent AuthZ Stabilization Wave F
 -- VALIDATION ONLY. Do not apply to Production without explicit authorization.
--- Returns only presence flags, irreversible fingerprints, counts and backend/transaction metadata.
--- It does not return JWTs, cookies, raw subjects, emails or other PII.
+-- Returns only presence flags, irreversible fingerprints, counts and backend/request metadata.
+-- It does not return JWTs, cookies, Authorization values, raw subjects, emails or other PII.
 
-create or replace function api_d2.authz_context_probe_f(
+create or replace function api_d2.authz_context_probe_f2(
   p_tenant_id uuid,
   p_permission_key text,
   p_request_seq integer,
@@ -13,14 +13,14 @@ returns table(
   request_seq integer,
   correlation_id uuid,
   backend_pid integer,
-  txid text,
-  current_role_name text,
-  session_user_name text,
+  role_setting text,
   user_id_present boolean,
   user_id_fingerprint text,
   jwt_sub_present boolean,
   jwt_sub_fingerprint text,
   request_claims_present boolean,
+  request_headers_present boolean,
+  authorization_header_present boolean,
   membership_count integer,
   role_count integer,
   allow_count integer,
@@ -35,11 +35,20 @@ declare
   v_user text;
   v_sub text;
   v_claims text;
+  v_headers_text text;
+  v_headers jsonb;
   v_user_id uuid;
 begin
   v_user := auth.user_id();
   v_sub := nullif(auth.jwt()->>'sub','');
   v_claims := current_setting('request.jwt.claims',true);
+  v_headers_text := current_setting('request.headers',true);
+  begin
+    v_headers := nullif(v_headers_text,'')::jsonb;
+  exception when others then
+    v_headers := null;
+  end;
+
   select u.user_id into v_user_id
   from saas.users u
   where u.identity_provider_subject=coalesce(v_user,v_sub)
@@ -49,14 +58,14 @@ begin
     p_request_seq,
     p_correlation_id,
     pg_backend_pid(),
-    txid_current_if_assigned()::text,
-    current_user::text,
-    session_user::text,
+    current_setting('role',true),
     (v_user is not null and btrim(v_user)<>''),
     case when v_user is null or btrim(v_user)='' then null else md5(v_user) end,
     (v_sub is not null and btrim(v_sub)<>''),
     case when v_sub is null or btrim(v_sub)='' then null else md5(v_sub) end,
     (v_claims is not null and btrim(v_claims)<>''),
+    (v_headers_text is not null and btrim(v_headers_text)<>''),
+    (v_headers ? 'authorization'),
     (select count(*)::int from authz.memberships m
       where m.user_id=v_user_id and m.tenant_id=p_tenant_id
         and m.status in ('ACTIVE','TEST_FIXTURE')
@@ -74,5 +83,5 @@ begin
     authz.subject_has_permission(coalesce(v_user,v_sub),p_tenant_id,p_permission_key);
 end $$;
 
-revoke all on function api_d2.authz_context_probe_f(uuid,text,integer,uuid) from public;
-grant execute on function api_d2.authz_context_probe_f(uuid,text,integer,uuid) to authenticated;
+revoke all on function api_d2.authz_context_probe_f2(uuid,text,integer,uuid) from public;
+grant execute on function api_d2.authz_context_probe_f2(uuid,text,integer,uuid) to authenticated;
