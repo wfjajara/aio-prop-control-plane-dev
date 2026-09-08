@@ -1,0 +1,33 @@
+name: Governance Wave F Closure
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  wave-c-non-regression:
+    uses: ./.github/workflows/governance-wave-c.yml
+
+  wave-d-non-regression:
+    needs: wave-c-non-regression
+    uses: ./.github/workflows/governance-wave-d.yml
+
+  wave-f-authz-context:
+    needs: wave-d-non-regression
+    uses: ./.github/workflows/governance-wave-f.yml
+
+  wave-e-run-1:
+    needs: wave-f-authz-context
+    uses: ./.github/workflows/governance-wave-e.yml
+
+  wave-e-run-2:
+    needs: wave-e-run-1
+    uses: ./.github/workflows/governance-wave-e.yml
+
+  wave-e-run-3:
+    needs: wave-e-run-2
+    uses: ./.github/workflows/governance-wave-e.yml
