@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: aio-governance-shared-neon-data-api-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 env:
   # Wave C Auth issuer was already proven with real Better Auth JWTs. Wave D keeps
   # all data/RPC execution on its own isolated child Data API; no Production target.
