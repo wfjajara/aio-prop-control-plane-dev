@@ -12,6 +12,7 @@ on:
       - 'scripts/tiny-workers-pilot.mjs'
       - 'scripts/tiny-workers-live-source-pilot.mjs'
       - 'scripts/tiny-workers-performance-benchmark.mjs'
+      - 'scripts/tiny-workers-frozen-live-cohort-benchmark.mjs'
       - 'docs/architecture/aio-research-performance-standard-v1.md'
       - '.github/workflows/tiny-workers-mvp.yml'
 
@@ -45,6 +46,9 @@ jobs:
 
       - name: Performance benchmark gate
         run: node scripts/tiny-workers-performance-benchmark.mjs
+
+      - name: Frozen live cohort benchmark gate
+        run: node scripts/tiny-workers-frozen-live-cohort-benchmark.mjs
 
       - name: Next build
         run: npm run build
