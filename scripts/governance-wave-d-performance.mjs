@@ -21,10 +21,15 @@ function setCookies(headers) {
 }
 function cookieHeader(cookies) { return cookies.map(c=>c.split(';',1)[0]).join('; '); }
 async function bodyOf(res) { const t=await res.text(); try{return JSON.parse(t)}catch{return t} }
-function reasonOf(body) {
-  if (body && typeof body === 'object') return String(body.code || body.status || body.message || body.error || 'OBJECT_ERROR').slice(0,240);
+function codeOf(body) {
+  if (body && typeof body === 'object') return String(body.code || body.status || body.error || 'OBJECT_ERROR').slice(0,120);
+  return 'NON_OBJECT_ERROR';
+}
+function messageOf(body) {
+  if (body && typeof body === 'object') return String(body.message || body.reason || body.error_description || body.error || 'NO_MESSAGE').slice(0,240);
   return String(body ?? 'EMPTY_ERROR').slice(0,240);
 }
+function reasonOf(body) { return `${codeOf(body)}:${messageOf(body)}`.slice(0,360); }
 function inc(obj,key){ obj[key]=(obj[key]||0)+1; }
 async function rpc(jwt, profile, name, payload) {
   const started=performance.now();
@@ -149,33 +154,57 @@ async function main() {
   const loadTimes=[];
   const successTimes=[];
   const statusDistribution={};
+  const errorCodes={};
+  const errorMessages={};
   const errorReasons={};
+  const failureSamples=[];
+  const successByOperation={audit_recent:0,audit_search_probe:0};
   let failures=0;
   const started=performance.now();
   for(let base=0;base<total;base+=concurrency) {
     const jobs=[];
     for(let j=0;j<Math.min(concurrency,total-base);j++) {
       const seq=base+j;
-      jobs.push(seq%2===0
+      const operation=seq%2===0?'audit_recent':'audit_search_probe';
+      const correlationId=crypto.randomUUID();
+      const promise=operation==='audit_recent'
         ? rpc(jwt,'api_d2','audit_recent',{p_tenant_id:TENANT_A,p_limit:50})
-        : rpc(jwt,'api_d2','audit_search_probe',{p_tenant_id:TENANT_A,p_query:'needle',p_limit:50,p_offset:(seq%5)*50}));
+        : rpc(jwt,'api_d2','audit_search_probe',{p_tenant_id:TENANT_A,p_query:'needle',p_limit:50,p_offset:(seq%5)*50});
+      jobs.push(promise.then(result=>({seq,operation,correlation_id:correlationId,result})));
     }
     const rows=await Promise.all(jobs);
-    for(const r of rows){
+    for(const item of rows){
+      const r=item.result;
       loadTimes.push(r.ms);
       inc(statusDistribution,String(r.status));
-      if(r.ok) successTimes.push(r.ms);
-      else { failures++; inc(errorReasons,reasonOf(r.body)); }
+      if(r.ok){
+        successTimes.push(r.ms);
+        successByOperation[item.operation]++;
+      } else {
+        failures++;
+        const code=codeOf(r.body);
+        const message=messageOf(r.body);
+        inc(errorCodes,code);
+        inc(errorMessages,message);
+        inc(errorReasons,`${code}:${message}`.slice(0,360));
+        if(failureSamples.length<50) failureSamples.push({seq:item.seq,operation:item.operation,correlation_id:item.correlation_id,status:r.status,code,message,ms:Number(r.ms.toFixed(2))});
+      }
     }
   }
   const elapsed=performance.now()-started;
   const errorRate=Number(((failures/total)*100).toFixed(3));
   const load={
     requests:total,concurrency,failures,error_rate_pct:errorRate,
-    status_distribution:statusDistribution,error_reason_buckets:errorReasons,
+    status_distribution:statusDistribution,
+    success_by_operation:successByOperation,
+    error_code_buckets:errorCodes,
+    error_message_buckets:errorMessages,
+    error_reason_buckets:errorReasons,
+    failure_samples:failureSamples,
     successful_latency:{samples:successTimes.length,p50_ms:pctl(successTimes,50),p95_ms:pctl(successTimes,95)},
     all_latency:{samples:loadTimes.length,p50_ms:pctl(loadTimes,50),p95_ms:pctl(loadTimes,95)},
-    elapsed_ms:Number(elapsed.toFixed(2)),throughput_rps:Number((total/(elapsed/1000)).toFixed(2))
+    elapsed_ms:Number(elapsed.toFixed(2)),throughput_rps:Number((total/(elapsed/1000)).toFixed(2)),
+    secrets_recorded:false
   };
   const checkpoint={
     status:'GOVERNANCE_WAVE_E2_LOAD_CHECKPOINT',isolated:true,tenant:TENANT_A,
