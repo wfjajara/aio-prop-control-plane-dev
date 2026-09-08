@@ -1,0 +1,20 @@
+{
+  "contract": "GOVERNANCE-WAVE-D-OBS-v1",
+  "environment": "validation-only",
+  "production_credit": false,
+  "required_dimensions": ["commit_sha", "deployment_id", "correlation_id", "tenant_scope", "cohort"],
+  "panels": [
+    {"id":"canary_availability","metric":"availability_pct","threshold":{"min":99.5},"source":"/api/ops/canary"},
+    {"id":"canary_error_rate","metric":"error_rate_pct","threshold":{"max":1.0},"source":"/api/ops/canary"},
+    {"id":"canary_p95","metric":"p95_ms","threshold":{"max":1500},"source":"/api/ops/canary"},
+    {"id":"admin_p95","metric":"admin.p95_ms","threshold":{"max":800},"source":"governance-wave-d-performance"},
+    {"id":"search_p95","metric":"search.p95_ms","threshold":{"max":800},"source":"governance-wave-d-performance"},
+    {"id":"load_error_rate","metric":"load.error_rate_pct","threshold":{"max":1.0},"source":"governance-wave-d-performance"},
+    {"id":"audit_chain","metric":"audit_integrity.chain_reproducible","threshold":{"equals":true},"source":"governance-wave-d-performance"},
+    {"id":"synthetic_paging","metric":"paging_delivery","threshold":{"equals":"PASS_202"},"source":"governance-wave-c-incident-test"}
+  ],
+  "coverage": {
+    "materialized_validation_domains": ["api", "auth", "db", "audit", "search_probe", "incidents", "slo"],
+    "provider_or_launch_domains_still_open": ["billing", "entitlements", "publishing", "sync", "jobs", "spend", "sentry", "posthog"]
+  }
+}
