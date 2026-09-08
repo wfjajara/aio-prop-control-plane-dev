@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: aio-governance-shared-neon-data-api-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 env:
   NEON_AUTH_BASE_URL: https://ep-winter-morning-acam5jxe.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth
   NEON_DATA_API_URL: https://ep-winter-morning-acam5jxe.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1
@@ -58,7 +62,7 @@ jobs:
           set -euo pipefail
           AIO_WAVE_F_DIAG_RESULT=/tmp/wave-f-authz-coherent.json node scripts/governance-wave-f-authz-diagnostic.mjs | tee /tmp/wave-f-authz-coherent.log
           test -s /tmp/wave-f-authz-coherent.json
-          grep -q 'GOVERNANCE_WAVE_F_AUTHZ_DIAGNOSTIC_COMPLETE' /tmp/wave-f-authz-coherent.log
+          grep -q 'GOVERNANCE_WAVE_F_AUTHZ_DIAGNOSTIC_PASS' /tmp/wave-f-authz-coherent.log
 
       - name: Cross-branch Wave D AuthZ context diagnostic 400x20
         env:
@@ -67,7 +71,7 @@ jobs:
           set -euo pipefail
           AIO_WAVE_F_DIAG_RESULT=/tmp/wave-f-authz-cross-branch.json node scripts/governance-wave-f-authz-diagnostic.mjs | tee /tmp/wave-f-authz-cross-branch.log
           test -s /tmp/wave-f-authz-cross-branch.json
-          grep -q 'GOVERNANCE_WAVE_F_AUTHZ_DIAGNOSTIC_COMPLETE' /tmp/wave-f-authz-cross-branch.log
+          grep -q 'GOVERNANCE_WAVE_F_AUTHZ_DIAGNOSTIC_PASS' /tmp/wave-f-authz-cross-branch.log
 
       - name: Collect Wave F diagnostic evidence
         if: always()
