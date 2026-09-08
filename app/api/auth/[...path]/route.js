@@ -1,4 +1,4 @@
-import { enforceRateLimit, rateLimitResponse } from '../../../../lib/rate-limit.js';
+import { enforceSharedRateLimit, rateLimitResponse } from '../../../../lib/rate-limit.js';
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,18 +18,10 @@ function passthroughHeaders(request) {
 function validateBrowserOrigin(request) {
   const origin = request.headers.get("origin");
   if (!origin) return { ok: true, origin: null };
-
   let requestOrigin;
-  try {
-    requestOrigin = new URL(request.url).origin;
-  } catch {
-    return { ok: false, reason: "INVALID_REQUEST_URL" };
-  }
-
-  if (origin !== requestOrigin) {
-    return { ok: false, reason: "CROSS_ORIGIN_AUTH_REQUEST_BLOCKED" };
-  }
-
+  try { requestOrigin = new URL(request.url).origin; }
+  catch { return { ok: false, reason: "INVALID_REQUEST_URL" }; }
+  if (origin !== requestOrigin) return { ok: false, reason: "CROSS_ORIGIN_AUTH_REQUEST_BLOCKED" };
   return { ok: true, origin };
 }
 
@@ -38,7 +30,7 @@ async function proxy(request, params) {
   const incoming = new URL(request.url);
   const target = `${AUTH_BASE}/${path}${incoming.search}`;
   const method = request.method.toUpperCase();
-  const limit = enforceRateLimit(request, {
+  const limit = await enforceSharedRateLimit(request, {
     namespace: `auth:${method}:${path || 'root'}`,
     limit: ["GET", "HEAD"].includes(method) ? 120 : 30,
     windowMs: 60_000
@@ -49,24 +41,17 @@ async function proxy(request, params) {
   if (!browserOrigin.ok) {
     return Response.json(
       { status: "AUTH_ORIGIN_REJECTED", fail_closed: true, reason: browserOrigin.reason },
-      { status: 403, headers: { "cache-control": "no-store", "x-aio-auth-route": "neon-auth-preview-v2" } }
+      { status: 403, headers: { "cache-control": "no-store", "x-aio-auth-route": "neon-auth-preview-v2", ...limit.headers } }
     );
   }
 
   const headers = passthroughHeaders(request);
   if (browserOrigin.origin) headers.set("origin", AUTH_ORIGIN);
-
   let body;
   if (!["GET", "HEAD"].includes(method)) body = await request.arrayBuffer();
 
   try {
-    const upstream = await fetch(target, {
-      method,
-      headers,
-      body,
-      redirect: "manual",
-      cache: "no-store"
-    });
+    const upstream = await fetch(target, { method, headers, body, redirect: "manual", cache: "no-store" });
     const outHeaders = new Headers();
     for (const name of ["content-type", "location", "set-auth-jwt"]) {
       const value = upstream.headers.get(name);
@@ -83,7 +68,7 @@ async function proxy(request, params) {
   } catch (error) {
     return Response.json(
       { status: "AUTH_SERVICE_UNAVAILABLE", fail_closed: true, reason: String(error?.message || error) },
-      { status: 503, headers: { "cache-control": "no-store", "x-aio-auth-route": "neon-auth-preview-v2" } }
+      { status: 503, headers: { "cache-control": "no-store", "x-aio-auth-route": "neon-auth-preview-v2", ...limit.headers } }
     );
   }
 }
