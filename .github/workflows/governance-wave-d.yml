@@ -63,6 +63,12 @@ jobs:
           cat /tmp/wave-d-server.log
           exit 1
 
+      - name: Wave F.1 validation fixture auth-context preflight
+        run: |
+          set -euo pipefail
+          node scripts/governance-wave-f1-fixture-diagnostic.mjs | tee /tmp/wave-f1-fixture.log
+          grep -q 'GOVERNANCE_WAVE_F1_FIXTURE_BIND_PASS' /tmp/wave-f1-fixture.log
+
       - name: Audit integrity admin search and load baseline
         run: |
           set -euo pipefail
@@ -91,6 +97,7 @@ jobs:
         run: |
           mkdir -p /tmp/governance-wave-d-evidence
           cp /tmp/wave-d-query-review.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          cp /tmp/wave-f1-fixture.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp /tmp/wave-d-performance.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp /tmp/wave-d-performance-result.json /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp /tmp/wave-d-synthetic-slo.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
@@ -99,6 +106,7 @@ jobs:
           cp /tmp/wave-d-server.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp governance/observability-slo-dashboard-contract-wave-d.json /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp governance/sql/governance-wave-d-audit-search-probes.sql /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          cp governance/sql/governance-wave-f1-validation-fixture.sql /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           printf '%s\n' "event=${GITHUB_EVENT_NAME}" "head_sha=${AIO_COMMIT_SHA}" "checkout_sha=$(git rev-parse HEAD)" "github_merge_sha=${GITHUB_SHA}" "isolated_branch=br-purple-wave-acpk2ife" "auth_issuer=wave-c-validated" "isolated_auth=${NEON_AUTH_BASE_URL}" "isolated_data_api=${NEON_DATA_API_URL}" > /tmp/governance-wave-d-evidence/meta.txt
 
       - name: Upload Wave D evidence
