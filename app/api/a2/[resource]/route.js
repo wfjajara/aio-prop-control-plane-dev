@@ -4,6 +4,8 @@ export const dynamic = "force-dynamic";
 const DATA_API_URL = process.env.NEON_DATA_API_URL || "https://ep-odd-queen-ac6cph0i.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1";
 const GET_RESOURCES = new Set(["capability_contracts", "api_contract_registry", "decision_pro_entitlements"]);
 const RPC_RESOURCES = new Set(["cockpit_profile_get", "cockpit_profile_put", "passport_append", "outcome_append", "lifecycle_append"]);
+const DEFAULT_PAGE_LIMIT = 100;
+const MAX_PAGE_LIMIT = 200;
 
 function baseHeaders() {
   return {
@@ -26,6 +28,14 @@ function bearer(request) {
   return /^Bearer\s+\S+/i.test(value) ? value : null;
 }
 
+function paginatedSearch(request) {
+  const url = new URL(request.url);
+  const raw = Number.parseInt(url.searchParams.get("limit") || String(DEFAULT_PAGE_LIMIT), 10);
+  const limit = Number.isFinite(raw) && raw > 0 ? Math.min(raw, MAX_PAGE_LIMIT) : DEFAULT_PAGE_LIMIT;
+  url.searchParams.set("limit", String(limit));
+  return `?${url.searchParams.toString()}`;
+}
+
 async function forward(request, resource, method) {
   const authorization = bearer(request);
   if (!authorization) return json({ status: "AUTH_REQUIRED", fail_closed: true, resource }, 401);
@@ -35,7 +45,7 @@ async function forward(request, resource, method) {
   if (!isGet && !isRpc) return json({ status: "RESOURCE_NOT_ALLOWED", fail_closed: true, resource }, 404);
 
   const sourceUrl = isGet
-    ? `${DATA_API_URL}/${encodeURIComponent(resource)}${new URL(request.url).search}`
+    ? `${DATA_API_URL}/${encodeURIComponent(resource)}${paginatedSearch(request)}`
     : `${DATA_API_URL}/rpc/${encodeURIComponent(resource)}`;
 
   const headers = {
