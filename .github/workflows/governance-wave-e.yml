@@ -40,6 +40,18 @@ jobs:
       - name: Install exactly from tracked lockfile
         run: npm ci --ignore-scripts --no-fund
 
+      - name: Shared rate limiter server-to-server contract
+        run: node scripts/governance-wave-e1-shared-rate-limit.mjs | tee /tmp/wave-e1-shared-rate-limit.log
+
+      - name: Launch-route shared limiter integration readback
+        run: |
+          set -euo pipefail
+          grep -q 'enforceSharedRateLimit' app/api/auth/\[...path\]/route.js
+          grep -q 'enforceSharedRateLimit' app/api/a2-session/\[resource\]/route.js
+          grep -q 'enforceSharedRateLimit' app/api/a2/\[resource\]/route.js
+          grep -q 'AIO_REQUIRE_SHARED_RATE_LIMIT' lib/rate-limit.js
+          echo 'GOVERNANCE_WAVE_E1_ROUTE_INTEGRATION_PASS'
+
       - name: Production build
         run: npm run build
 
@@ -77,6 +89,7 @@ jobs:
         if: always()
         run: |
           mkdir -p /tmp/governance-wave-e-evidence
+          cp /tmp/wave-e1-shared-rate-limit.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
           cp /tmp/wave-e-performance.json /tmp/governance-wave-e-evidence/ 2>/dev/null || true
           cp /tmp/wave-e-performance.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
           cp /tmp/wave-e-query-review.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
