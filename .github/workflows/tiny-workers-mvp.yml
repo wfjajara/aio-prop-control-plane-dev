@@ -1,0 +1,38 @@
+name: Tiny Workers MVP
+
+on:
+  push:
+    branches:
+      - tiny-workers-mvp-v1
+  pull_request:
+    paths:
+      - 'lib/tiny-workers/**'
+      - 'app/api/tiny-workers/**'
+      - 'scripts/tiny-workers-mvp-smoke.mjs'
+      - '.github/workflows/tiny-workers-mvp.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  acceptance:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install
+        run: npm ci
+
+      - name: Smoke test
+        run: node scripts/tiny-workers-mvp-smoke.mjs
+
+      - name: Next build
+        run: npm run build
