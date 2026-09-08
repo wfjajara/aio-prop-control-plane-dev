@@ -32,13 +32,8 @@ async function googleAccessToken() {
   const c = b64url(JSON.stringify({ iss:email, scope:"https://www.googleapis.com/auth/spreadsheets.readonly", aud:"https://oauth2.googleapis.com/token", iat:now-30, exp:now+3600 }));
   const unsigned = `${h}.${c}`;
   const assertion = `${unsigned}.${b64url(crypto.sign("RSA-SHA256", Buffer.from(unsigned), privateKey))}`;
-  const res = await fetch("https://oauth2.googleapis.com/token", { method:"POST", headers:{"content-type":"application/x-www-form-urlencoded"}, body:new URLSearchParams({ grant_type:"urn:ietf:params:oauth-type:jwt-bearer", assertion }), cache:"no-store" });
-  if (!res.ok) {
-    // Compatibility with Google's canonical grant_type literal.
-    const retry = await fetch("https://oauth2.googleapis.com/token", { method:"POST", headers:{"content-type":"application/x-www-form-urlencoded"}, body:new URLSearchParams({ grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }), cache:"no-store" });
-    if (!retry.ok) { const e = new Error(`GOOGLE_TOKEN_FAILED:${retry.status}`); e.code = "GOOGLE_TOKEN_FAILED"; throw e; }
-    return (await retry.json()).access_token;
-  }
+  const res = await fetch("https://oauth2.googleapis.com/token", { method:"POST", headers:{"content-type":"application/x-www-form-urlencoded"}, body:new URLSearchParams({ grant_type:"urn:ietf:params:oauth:grant-type:jwt-bearer", assertion }), cache:"no-store" });
+  if (!res.ok) { const e = new Error(`GOOGLE_TOKEN_FAILED:${res.status}`); e.code = "GOOGLE_TOKEN_FAILED"; throw e; }
   return (await res.json()).access_token;
 }
 async function googleJson(url, token) {
