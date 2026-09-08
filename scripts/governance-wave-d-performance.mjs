@@ -123,6 +123,8 @@ async function main() {
 try {
   await main();
 } catch (e) {
-  console.error(JSON.stringify({status:'GOVERNANCE_WAVE_D_PERFORMANCE_FAIL',reason:String(e?.message||e)}));
+  const failure={status:'GOVERNANCE_WAVE_D_PERFORMANCE_FAIL',reason:String(e?.message||e),isolated:true,auth_base:AUTH_BASE,data_api:DATA_API};
+  try { fs.writeFileSync(EVIDENCE_PATH, `${JSON.stringify(failure)}\n`, 'utf8'); } catch {}
+  console.error(JSON.stringify(failure));
   process.exit(1);
 }
