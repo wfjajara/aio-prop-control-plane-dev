@@ -9,6 +9,7 @@ const TENANT_A = '82b1109c-cfac-407b-a722-b80c1255732e';
 
 function assert(v, m) { if (!v) throw new Error(m); }
 function pctl(values, p) {
+  if (!values.length) return null;
   const xs = [...values].sort((a,b)=>a-b);
   const i = Math.min(xs.length-1, Math.max(0, Math.ceil((p/100)*xs.length)-1));
   return Number(xs[i].toFixed(2));
@@ -20,6 +21,11 @@ function setCookies(headers) {
 }
 function cookieHeader(cookies) { return cookies.map(c=>c.split(';',1)[0]).join('; '); }
 async function bodyOf(res) { const t=await res.text(); try{return JSON.parse(t)}catch{return t} }
+function reasonOf(body) {
+  if (body && typeof body === 'object') return String(body.code || body.status || body.message || body.error || 'OBJECT_ERROR').slice(0,240);
+  return String(body ?? 'EMPTY_ERROR').slice(0,240);
+}
+function inc(obj,key){ obj[key]=(obj[key]||0)+1; }
 async function rpc(jwt, profile, name, payload) {
   const started=performance.now();
   const res=await fetch(`${DATA_API}/rpc/${name}`, {
@@ -33,9 +39,9 @@ async function rpc(jwt, profile, name, payload) {
 
 async function main() {
   assert(AUTH_BASE && DATA_API, 'ISOLATED_NEON_TARGETS_REQUIRED');
-  const email=`wave-d-${Date.now()}-${crypto.randomBytes(4).toString('hex')}@example.test`;
-  const password=`WaveD!${crypto.randomBytes(18).toString('base64url')}a1`;
-  const signup=await fetch(`${BASE}/api/auth/sign-up/email`, {method:'POST',headers:{'content-type':'application/json',origin:BASE},body:JSON.stringify({name:'Wave D Performance',email,password}),cache:'no-store'});
+  const email=`wave-e1-${Date.now()}-${crypto.randomBytes(4).toString('hex')}@example.test`;
+  const password=`WaveE1!${crypto.randomBytes(18).toString('base64url')}a1`;
+  const signup=await fetch(`${BASE}/api/auth/sign-up/email`, {method:'POST',headers:{'content-type':'application/json',origin:BASE},body:JSON.stringify({name:'Wave E1 Performance',email,password}),cache:'no-store'});
   assert(signup.ok, `SIGNUP_FAILED_${signup.status}_${JSON.stringify(await bodyOf(signup))}`);
   const cookie=cookieHeader(setCookies(signup.headers));
   assert(cookie,'SESSION_COOKIE_MISSING');
@@ -89,6 +95,9 @@ async function main() {
   const total=400;
   const concurrency=20;
   const loadTimes=[];
+  const successTimes=[];
+  const statusDistribution={};
+  const errorReasons={};
   let failures=0;
   const started=performance.now();
   for(let base=0;base<total;base+=concurrency) {
@@ -100,35 +109,48 @@ async function main() {
         : rpc(jwt,'api_d2','audit_search_probe',{p_tenant_id:TENANT_A,p_query:'needle',p_limit:50,p_offset:(seq%5)*50}));
     }
     const rows=await Promise.all(jobs);
-    for(const r of rows){loadTimes.push(r.ms); if(!r.ok) failures++;}
+    for(const r of rows){
+      loadTimes.push(r.ms);
+      inc(statusDistribution,String(r.status));
+      if(r.ok) successTimes.push(r.ms);
+      else { failures++; inc(errorReasons,reasonOf(r.body)); }
+    }
   }
   const elapsed=performance.now()-started;
   const errorRate=Number(((failures/total)*100).toFixed(3));
-  assert(total>=400,'LOAD_SAMPLE_TOO_SMALL');
-  assert(errorRate<=1,'LOAD_ERROR_RATE_GATE_FAILED');
-
-  await fetch(`${BASE}/api/auth/sign-out`,{method:'POST',headers:{cookie,'content-type':'application/json',origin:BASE},body:'{}',cache:'no-store'}).catch(()=>{});
-
-  const result={
-    status:'GOVERNANCE_WAVE_D_PERFORMANCE_PASS',
-    isolated:true,
-    tenant:TENANT_A,
+  const load={
+    requests:total,concurrency,failures,error_rate_pct:errorRate,
+    status_distribution:statusDistribution,error_reason_buckets:errorReasons,
+    successful_latency:{samples:successTimes.length,p50_ms:pctl(successTimes,50),p95_ms:pctl(successTimes,95)},
+    all_latency:{samples:loadTimes.length,p50_ms:pctl(loadTimes,50),p95_ms:pctl(loadTimes,95)},
+    elapsed_ms:Number(elapsed.toFixed(2)),throughput_rps:Number((total/(elapsed/1000)).toFixed(2))
+  };
+  const checkpoint={
+    status:'GOVERNANCE_WAVE_E1_LOAD_CHECKPOINT',isolated:true,tenant:TENANT_A,
     validation_rbac:{role:'read_only_executive',permission:'audit.read',mutation_capability:false},
-    audit_integrity:{update_blocked:ir.update_blocked,delete_blocked:ir.delete_blocked,row_intact:ir.row_intact,event_count:Number(ir.event_count),chained_count:Number(ir.chained_count),chain_head:ir.chain_head,chain_head_repeat:ir.chain_head_repeat,chain_reproducible:ir.chain_reproducible},
+    audit_integrity:{update_blocked:ir.update_blocked,delete_blocked:ir.delete_blocked,row_intact:ir.row_intact,event_count:Number(ir.event_count),chained_count:Number(ir.chained_count),chain_reproducible:ir.chain_reproducible},
     admin:{samples:admin.length,p50_ms:pctl(admin,50),p95_ms:adminP95,threshold_ms:800},
     search:{samples:search.length,p50_ms:pctl(search,50),p95_ms:searchP95,threshold_ms:800,pagination:'limit<=50 + offset exercised',surface:'validation audit search probe; not generic launch search'},
-    load:{requests:total,concurrency,error_rate_pct:errorRate,p50_ms:pctl(loadTimes,50),p95_ms:pctl(loadTimes,95),elapsed_ms:Number(elapsed.toFixed(2)),throughput_rps:Number((total/(elapsed/1000)).toFixed(2))}
+    load
   };
+  fs.writeFileSync(EVIDENCE_PATH, `${JSON.stringify(checkpoint)}\n`, 'utf8');
+  console.log(JSON.stringify(checkpoint));
+  assert(total>=400,'LOAD_SAMPLE_TOO_SMALL');
+  assert(errorRate<=1,`LOAD_ERROR_RATE_GATE_FAILED_${errorRate}`);
+
+  await fetch(`${BASE}/api/auth/sign-out`,{method:'POST',headers:{cookie,'content-type':'application/json',origin:BASE},body:'{}',cache:'no-store'}).catch(()=>{});
+  const result={...checkpoint,status:'GOVERNANCE_WAVE_D_PERFORMANCE_PASS'};
   const line=JSON.stringify(result);
   fs.writeFileSync(EVIDENCE_PATH, `${line}\n`, 'utf8');
-  assert(fs.statSync(EVIDENCE_PATH).size>0,'PERFORMANCE_EVIDENCE_FILE_EMPTY');
   console.log(line);
 }
 
 try {
   await main();
 } catch (e) {
-  const failure={status:'GOVERNANCE_WAVE_D_PERFORMANCE_FAIL',reason:String(e?.message||e),isolated:true,auth_base:AUTH_BASE,data_api:DATA_API};
+  let checkpoint=null;
+  try { checkpoint=JSON.parse(fs.readFileSync(EVIDENCE_PATH,'utf8').trim()); } catch {}
+  const failure={status:'GOVERNANCE_WAVE_D_PERFORMANCE_FAIL',reason:String(e?.message||e),isolated:true,auth_base:AUTH_BASE,data_api:DATA_API,checkpoint};
   try { fs.writeFileSync(EVIDENCE_PATH, `${JSON.stringify(failure)}\n`, 'utf8'); } catch {}
   console.error(JSON.stringify(failure));
   process.exit(1);
