@@ -1,0 +1,38 @@
+name: ZCP Production Gate
+
+on:
+  push:
+    branches:
+      - development
+    paths:
+      - 'lib/zcp/**'
+      - 'lib/jarvis/**'
+      - 'scripts/zcp-production-gate.mjs'
+      - 'docs/contracts/jarvis-executive-explanation-layer.md'
+      - '.github/workflows/zcp-production-gate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  zcp-production-gate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Run ZCP Production Gate
+        shell: bash
+        run: |
+          set -o pipefail
+          node scripts/zcp-production-gate.mjs 2>&1 | tee /tmp/zcp-production-gate.log
+      - name: Upload ZCP evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zcp-production-gate-${{ github.run_id }}
+          path: /tmp/zcp-production-gate.log
+          retention-days: 7
