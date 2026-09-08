@@ -1,0 +1,88 @@
+name: Governance Wave F.2 Trust Boundary Diagnosis
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aio-governance-shared-neon-data-api-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
+env:
+  AIO_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+  WAVE_C_AUTH_BASE_URL: https://ep-winter-morning-acam5jxe.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth
+  WAVE_C_DATA_API_URL: https://ep-winter-morning-acam5jxe.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1
+  WAVE_F1_AUTH_BASE_URL: https://ep-sparkling-thunder-ac4qkb7q.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth
+  WAVE_F1_DATA_API_URL: https://ep-sparkling-thunder-ac4qkb7q.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1
+
+jobs:
+  wave-f2-trust-boundary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Verify checkout identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${AIO_COMMIT_SHA}"
+          echo "GOVERNANCE_WAVE_F2_EXACT_HEAD=${AIO_COMMIT_SHA}"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Validate F.2 diagnostic contract is non-promotional
+        run: |
+          set -euo pipefail
+          grep -q 'VALIDATION ONLY' governance/sql/governance-wave-f2-trust-boundary.sql
+          grep -q 'subject_has_permission_called:false' scripts/governance-wave-f2-trust-boundary.mjs
+          grep -q 'promotion_credit:false' scripts/governance-wave-f2-trust-boundary.mjs
+
+      - name: Run C x F.1 JWT Data API trust-boundary diagnosis
+        id: diagnosis
+        run: |
+          set -o pipefail
+          AIO_WAVE_F2_RESULT=/tmp/governance-wave-f2-trust-boundary.json node scripts/governance-wave-f2-trust-boundary.mjs 2>&1 | tee /tmp/governance-wave-f2-trust-boundary.log
+          code=${PIPESTATUS[0]}
+          test -s /tmp/governance-wave-f2-trust-boundary.json
+          exit ${code}
+
+      - name: Collect Wave F.2 evidence
+        if: always()
+        run: |
+          mkdir -p /tmp/governance-wave-f2-evidence
+          cp /tmp/governance-wave-f2-trust-boundary.json /tmp/governance-wave-f2-evidence/ 2>/dev/null || true
+          cp /tmp/governance-wave-f2-trust-boundary.log /tmp/governance-wave-f2-evidence/ 2>/dev/null || true
+          cp governance/sql/governance-wave-f2-trust-boundary.sql /tmp/governance-wave-f2-evidence/
+          cp scripts/governance-wave-f2-trust-boundary.mjs /tmp/governance-wave-f2-evidence/
+          printf '%s\n' \
+            "head_sha=${AIO_COMMIT_SHA}" \
+            "checkout_sha=$(git rev-parse HEAD)" \
+            "wave_c_branch=br-proud-term-acj06bs5" \
+            "wave_f1_branch=br-morning-pond-ac0vnb5c" \
+            "prebind_probe=true" \
+            "membership_required=false" \
+            "subject_has_permission_called=false" \
+            "load_changed=false" \
+            "retry_added=false" \
+            "tolerance_changed=false" \
+            "production_mutation=false" \
+            "promotion_credit=false" > /tmp/governance-wave-f2-evidence/meta.txt
+
+      - name: Upload Wave F.2 evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: governance-wave-f2-evidence-${{ github.run_id }}
+          path: /tmp/governance-wave-f2-evidence
+          retention-days: 14
