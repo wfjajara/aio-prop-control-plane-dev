@@ -1,0 +1,3 @@
+DIS-19 External Decision API Closure Wave
+Preview trigger for exact candidate head after OAuth correction + 11-endpoint E2E harness.
+No merge. No DIS-20. A3 remains NOT_STARTED. Control Plane not promoted.
