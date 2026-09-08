@@ -106,7 +106,7 @@ export async function GET(request) {
     const countsMatch = Object.values(checks).every(x => x.match === true);
     const strictState = strictSummary(strict), rankState = rankingSummary(rankings);
     const s0Ready = s0.filter(r => String(r.s0_status||"").toUpperCase()==="PASS_FRESH_S0" && String(r.decision_state||"").toUpperCase()==="READY_TO_CONSIDER");
-    const validFirmIds = new Set(strict.map(r => String(r.firm_id||"").trim()).filter(Boolean));
+    const validFirmIds = new Set(firmsV.slice(1).map(r => String(r?.[0] || "").trim()).filter(Boolean));
     const orphan = changes.filter(r => !String(r.firm_id||"").trim() || (validFirmIds.size && !validFirmIds.has(String(r.firm_id||"").trim())) || !String(r.source_url||"").trim() || !String(r.verification_status||"").trim());
     const rbFresh = ageState(readback?.timestamp);
     const dataVersionMatch = expectedDataVersion ? expected.data_version === expectedDataVersion : true;
