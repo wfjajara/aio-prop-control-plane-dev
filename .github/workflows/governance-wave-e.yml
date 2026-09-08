@@ -8,6 +8,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: aio-governance-shared-neon-data-api-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
+
 env:
   NEON_AUTH_BASE_URL: https://ep-winter-morning-acam5jxe.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth
   NEON_DATA_API_URL: https://ep-winter-morning-acam5jxe.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1
@@ -70,7 +74,7 @@ jobs:
           set -euo pipefail
           AIO_WAVE_E2_AUTH_BOUNDARY_RESULT=/tmp/wave-e2-auth-boundary.json node scripts/governance-wave-e2-auth-boundary.mjs | tee /tmp/wave-e2-auth-boundary.log
           test -s /tmp/wave-e2-auth-boundary.json
-          grep -q 'GOVERNANCE_WAVE_E2_AUTH_BOUNDARY_RESULT' /tmp/wave-e2-auth-boundary.log
+          grep -q 'GOVERNANCE_WAVE_E2_AUTH_BOUNDARY_PASS' /tmp/wave-e2-auth-boundary.log
 
       - name: Reopen audit admin search and load gates
         run: |
