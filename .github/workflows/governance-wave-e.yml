@@ -65,6 +65,13 @@ jobs:
           cat /tmp/wave-e-server.log
           exit 1
 
+      - name: JWT to auth.user_id boundary diagnostic
+        run: |
+          set -euo pipefail
+          AIO_WAVE_E2_AUTH_BOUNDARY_RESULT=/tmp/wave-e2-auth-boundary.json node scripts/governance-wave-e2-auth-boundary.mjs | tee /tmp/wave-e2-auth-boundary.log
+          test -s /tmp/wave-e2-auth-boundary.json
+          grep -q 'GOVERNANCE_WAVE_E2_AUTH_BOUNDARY_RESULT' /tmp/wave-e2-auth-boundary.log
+
       - name: Reopen audit admin search and load gates
         run: |
           set -euo pipefail
@@ -90,6 +97,8 @@ jobs:
         run: |
           mkdir -p /tmp/governance-wave-e-evidence
           cp /tmp/wave-e1-shared-rate-limit.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
+          cp /tmp/wave-e2-auth-boundary.json /tmp/governance-wave-e-evidence/ 2>/dev/null || true
+          cp /tmp/wave-e2-auth-boundary.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
           cp /tmp/wave-e-performance.json /tmp/governance-wave-e-evidence/ 2>/dev/null || true
           cp /tmp/wave-e-performance.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
           cp /tmp/wave-e-query-review.log /tmp/governance-wave-e-evidence/ 2>/dev/null || true
