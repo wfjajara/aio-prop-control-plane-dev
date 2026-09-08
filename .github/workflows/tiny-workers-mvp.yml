@@ -15,6 +15,7 @@ on:
       - 'scripts/tiny-workers-frozen-live-cohort-benchmark.mjs'
       - 'scripts/tiny-workers-multi-firm-live-cohort.mjs'
       - 'scripts/tiny-workers-multi-firm-blocker-expansion.mjs'
+      - 'scripts/tiny-workers-multi-jurisdiction-registry-cohort.mjs'
       - 'docs/architecture/aio-research-performance-standard-v1.md'
       - '.github/workflows/tiny-workers-mvp.yml'
 
@@ -57,6 +58,9 @@ jobs:
 
       - name: Multi-firm blocker expansion gate
         run: node scripts/tiny-workers-multi-firm-blocker-expansion.mjs
+
+      - name: Multi-jurisdiction registry cohort gate
+        run: node scripts/tiny-workers-multi-jurisdiction-registry-cohort.mjs
 
       - name: Next build
         run: npm run build
