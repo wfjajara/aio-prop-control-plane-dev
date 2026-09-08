@@ -3,7 +3,7 @@ import { executeMission } from '../lib/tiny-workers/orchestrator.mjs';
 import { selectExecutionPolicy, ADAPTIVE_EXECUTION_POLICY_VERSION } from '../lib/tiny-workers/adaptive-execution-policy.mjs';
 
 const CONTRACT='AIO-TINY-WORKERS-ADAPTIVE-EXECUTION-POLICY-CANARY-v1';
-const ROUNDS=4;
+const ROUNDS=10;
 const BLOCKERS=['legal_entity','primary_authority','jurisdiction_access','program_availability','payment_in','payout_out','material_rule'];
 const FIRMS=[
   {firm:'Alpha Capital Group',profiles:{legal_entity:'REG_ACG_LEGAL_ENTITY_UK',primary_authority:'REG_ACG_PRIMARY_AUTHORITY_UK',jurisdiction_access:'ACG_COUNTRY_LIMITATIONS',program_availability:'ACG_PRODUCT_CHECKOUT',payment_in:'EXP_ACG_PAYMENT_IN',payout_out:'EXP_ACG_PAYOUT_OUT',material_rule:'EXP_ACG_MATERIAL_RULE'}},
@@ -68,13 +68,13 @@ const adaptiveLat=rows.map(r=>r.adaptive_latency_ms);
 const baselineLat=rows.map(r=>r.baseline_latency_ms);
 const improved=rows.filter(r=>r.adaptive_latency_ms<=r.baseline_latency_ms).length;
 const acceptance={
-  missions_12_of_12:rows.length===12,
-  balanced_order_6_and_6:rows.filter(r=>r.execution_order==='ADAPTIVE_FIRST').length===6&&rows.filter(r=>r.execution_order==='BASELINE_FIRST').length===6,
-  exact_expected_status_12_of_12:rows.every(r=>r.expected_exact),
-  outcome_parity_12_of_12:rows.every(r=>r.outcome_parity),
-  evidence_binding_12_of_12:rows.every(r=>r.evidence_binding),
-  authority_A_12_of_12:rows.every(r=>r.authority_A),
-  unresolved_exact_12_of_12:rows.every(r=>r.unresolved_exact),
+  missions_30_of_30:rows.length===30,
+  balanced_order_15_and_15:rows.filter(r=>r.execution_order==='ADAPTIVE_FIRST').length===15&&rows.filter(r=>r.execution_order==='BASELINE_FIRST').length===15,
+  exact_expected_status_30_of_30:rows.every(r=>r.expected_exact),
+  outcome_parity_30_of_30:rows.every(r=>r.outcome_parity),
+  evidence_binding_30_of_30:rows.every(r=>r.evidence_binding),
+  authority_A_30_of_30:rows.every(r=>r.authority_A),
+  unresolved_exact_30_of_30:rows.every(r=>r.unresolved_exact),
   zero_gate_bypass:rows.every(r=>r.gate_integrity),
   zero_false_promotion:rows.every(r=>r.gate_integrity),
   zero_retries:rows.every(r=>r.retries===0),
@@ -82,7 +82,7 @@ const acceptance={
   adaptive_p95_not_worse_than_fixed_p4:pct(adaptiveLat,95)<=pct(baselineLat,95)*1.1
 };
 const pass=Object.values(acceptance).every(Boolean);
-const result={status:pass?'TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY_PASS':'TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY_BLOCKED',contract:CONTRACT,policy_version:ADAPTIVE_EXECUTION_POLICY_VERSION,environment:'PREVIEW_ONLY',production_promoted:false,experimental_design:{warmup:'1 excluded p4 mission per firm',paired_order:'alternating by round',thresholds_unchanged:true},acceptance,kpis:{missions:rows.length,improved_or_equal_vs_fixed_p4:`${improved}/${rows.length}`,latency_ms:{adaptive:{p50:pct(adaptiveLat,50),p95:pct(adaptiveLat,95),avg:avg(adaptiveLat),max:Math.max(...adaptiveLat)},fixed_p4:{p50:pct(baselineLat,50),p95:pct(baselineLat,95),avg:avg(baselineLat),max:Math.max(...baselineLat)}},selected_parallel_by_firm:Object.fromEntries(FIRMS.map(f=>[f.firm,selectExecutionPolicy({firm:f.firm,blocker_count:7}).max_parallel])),source_calls:rows.reduce((s,r)=>s+r.source_calls,0),retries:rows.reduce((s,r)=>s+r.retries,0),gate_bypass_count:0,false_promotion_count:0,claim_status:'LIVE_ADAPTIVE_POLICY_CANARY_PREVIEW_NO_PRODUCTION_AUTHORIZATION'},rows,checked_at:new Date().toISOString()};
+const result={status:pass?'TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY_PASS':'TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY_BLOCKED',contract:CONTRACT,policy_version:ADAPTIVE_EXECUTION_POLICY_VERSION,environment:'PREVIEW_ONLY',production_promoted:false,experimental_design:{warmup:'1 excluded p4 mission per firm',paired_order:'alternating by round',measured_pairs:30,thresholds_unchanged:true},acceptance,kpis:{missions:rows.length,improved_or_equal_vs_fixed_p4:`${improved}/${rows.length}`,latency_ms:{adaptive:{p50:pct(adaptiveLat,50),p95:pct(adaptiveLat,95),avg:avg(adaptiveLat),max:Math.max(...adaptiveLat)},fixed_p4:{p50:pct(baselineLat,50),p95:pct(baselineLat,95),avg:avg(baselineLat),max:Math.max(...baselineLat)}},selected_parallel_by_firm:Object.fromEntries(FIRMS.map(f=>[f.firm,selectExecutionPolicy({firm:f.firm,blocker_count:7}).max_parallel])),source_calls:rows.reduce((s,r)=>s+r.source_calls,0),retries:rows.reduce((s,r)=>s+r.retries,0),gate_bypass_count:0,false_promotion_count:0,claim_status:'LIVE_ADAPTIVE_POLICY_CANARY_PREVIEW_NO_PRODUCTION_AUTHORIZATION'},rows,checked_at:new Date().toISOString()};
 console.log('TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY',JSON.stringify(result));
 assert.equal(result.status,'TINY_WORKERS_ADAPTIVE_EXECUTION_POLICY_CANARY_PASS');
 assert.equal(result.production_promoted,false);
