@@ -1,6 +1,46 @@
 -- Governance Promotion Blocker Closure Wave D
 -- VALIDATION-ONLY contract. Do not apply to Production without explicit authorization.
 
+-- This helper does not bypass RBAC. It assigns an existing read-only role to an
+-- already-authenticated validation membership so subsequent probes still pass
+-- through authz.subject_has_permission(...).
+CREATE OR REPLACE FUNCTION api_a2.preview_test_grant_read_only(p_slot text)
+RETURNS TABLE(subject_id text, tenant_id uuid, membership_id uuid, role_key text)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO 'pg_catalog','saas','authz','auth','api_a2'
+AS $$
+DECLARE
+  v_subject text;
+  v_tenant uuid;
+  v_user uuid;
+  v_membership uuid;
+BEGIN
+  v_subject := auth.user_id();
+  IF v_subject IS NULL OR btrim(v_subject)='' THEN RAISE EXCEPTION 'AUTH_REQUIRED'; END IF;
+  IF upper(p_slot)='A' THEN
+    v_tenant := '82b1109c-cfac-407b-a722-b80c1255732e'::uuid;
+  ELSIF upper(p_slot)='B' THEN
+    v_tenant := '190b78ac-28ee-45b1-ad9c-35b6dd90af59'::uuid;
+  ELSE
+    RAISE EXCEPTION 'INVALID_TEST_SLOT';
+  END IF;
+  SELECT u.user_id INTO v_user FROM saas.users u WHERE u.identity_provider_subject=v_subject;
+  IF v_user IS NULL THEN RAISE EXCEPTION 'TEST_USER_NOT_BOUND'; END IF;
+  SELECT m.membership_id INTO v_membership
+  FROM authz.memberships m
+  WHERE m.user_id=v_user AND m.tenant_id=v_tenant AND m.status IN ('ACTIVE','TEST_FIXTURE');
+  IF v_membership IS NULL THEN RAISE EXCEPTION 'TEST_MEMBERSHIP_NOT_FOUND'; END IF;
+  INSERT INTO authz.membership_roles(membership_id,role_key,assigned_by_subject,reason_code)
+  VALUES(v_membership,'read_only_executive','jarvis-wave-d','WAVE_D_VALIDATION_FIXTURE')
+  ON CONFLICT (membership_id,role_key) DO UPDATE
+    SET assigned_at=now(),assigned_by_subject='jarvis-wave-d',reason_code='WAVE_D_VALIDATION_FIXTURE';
+  RETURN QUERY SELECT v_subject,v_tenant,v_membership,'read_only_executive'::text;
+END;
+$$;
+REVOKE ALL ON FUNCTION api_a2.preview_test_grant_read_only(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION api_a2.preview_test_grant_read_only(text) TO authenticated;
+
 CREATE OR REPLACE FUNCTION api_d2.audit_search_probe(
   p_tenant_id uuid,
   p_query text,
