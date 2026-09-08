@@ -53,21 +53,33 @@ jobs:
           cat /tmp/wave-f-server.log
           exit 1
 
-      - name: Concurrent AuthZ context diagnostic 400x20
+      - name: Coherent Wave C AuthZ context diagnostic 400x20
         run: |
           set -euo pipefail
-          AIO_WAVE_F_DIAG_RESULT=/tmp/wave-f-authz-diagnostic.json node scripts/governance-wave-f-authz-diagnostic.mjs | tee /tmp/wave-f-authz-diagnostic.log
-          test -s /tmp/wave-f-authz-diagnostic.json
-          grep -q 'GOVERNANCE_WAVE_F_AUTHZ_DIAGNOSTIC_COMPLETE' /tmp/wave-f-authz-diagnostic.log
+          AIO_WAVE_F_DIAG_RESULT=/tmp/wave-f-authz-coherent.json node scripts/governance-wave-f-authz-diagnostic.mjs | tee /tmp/wave-f-authz-coherent.log
+          test -s /tmp/wave-f-authz-coherent.json
+          grep -q 'GOVERNANCE_WAVE_F_AUTHZ_DIAGNOSTIC_COMPLETE' /tmp/wave-f-authz-coherent.log
+
+      - name: Cross-branch Wave D AuthZ context diagnostic 400x20
+        env:
+          NEON_DATA_API_URL: https://ep-autumn-scene-acr8ppar.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1
+        run: |
+          set -euo pipefail
+          AIO_WAVE_F_DIAG_RESULT=/tmp/wave-f-authz-cross-branch.json node scripts/governance-wave-f-authz-diagnostic.mjs | tee /tmp/wave-f-authz-cross-branch.log
+          test -s /tmp/wave-f-authz-cross-branch.json
+          grep -q 'GOVERNANCE_WAVE_F_AUTHZ_DIAGNOSTIC_COMPLETE' /tmp/wave-f-authz-cross-branch.log
 
       - name: Collect Wave F diagnostic evidence
         if: always()
         run: |
           mkdir -p /tmp/governance-wave-f-evidence
-          cp /tmp/wave-f-authz-diagnostic.json /tmp/governance-wave-f-evidence/ 2>/dev/null || true
-          cp /tmp/wave-f-authz-diagnostic.log /tmp/governance-wave-f-evidence/ 2>/dev/null || true
+          cp /tmp/wave-f-authz-coherent.json /tmp/governance-wave-f-evidence/ 2>/dev/null || true
+          cp /tmp/wave-f-authz-coherent.log /tmp/governance-wave-f-evidence/ 2>/dev/null || true
+          cp /tmp/wave-f-authz-cross-branch.json /tmp/governance-wave-f-evidence/ 2>/dev/null || true
+          cp /tmp/wave-f-authz-cross-branch.log /tmp/governance-wave-f-evidence/ 2>/dev/null || true
           cp /tmp/wave-f-server.log /tmp/governance-wave-f-evidence/ 2>/dev/null || true
-          printf '%s\n' "head_sha=${AIO_COMMIT_SHA}" "checkout_sha=$(git rev-parse HEAD)" "isolated_branch=br-proud-term-acj06bs5" "production_mutation=false" > /tmp/governance-wave-f-evidence/meta.txt
+          cp governance/sql/governance-wave-f-authz-diagnostic.sql /tmp/governance-wave-f-evidence/ 2>/dev/null || true
+          printf '%s\n' "head_sha=${AIO_COMMIT_SHA}" "checkout_sha=$(git rev-parse HEAD)" "coherent_branch=br-proud-term-acj06bs5" "cross_branch=br-purple-wave-acpk2ife" "production_mutation=false" > /tmp/governance-wave-f-evidence/meta.txt
 
       - name: Upload Wave F diagnostic evidence
         if: always()
