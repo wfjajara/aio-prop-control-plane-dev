@@ -45,6 +45,10 @@ async function main() {
 
   const bind=await rpc(jwt,'api_a2','preview_test_bind_tenant',{p_slot:'A'});
   assert(bind.ok,`TENANT_BIND_FAILED_${bind.status}_${JSON.stringify(bind.body)}`);
+  const role=await rpc(jwt,'api_a2','preview_test_grant_read_only',{p_slot:'A'});
+  assert(role.ok,`READ_ONLY_ROLE_BIND_FAILED_${role.status}_${JSON.stringify(role.body)}`);
+  const roleRow=Array.isArray(role.body)?role.body[0]:role.body;
+  assert(roleRow?.role_key==='read_only_executive','WRONG_VALIDATION_ROLE');
 
   const integrity=await rpc(jwt,'api_d2','audit_integrity_probe',{p_tenant_id:TENANT_A});
   assert(integrity.ok,`AUDIT_INTEGRITY_RPC_FAILED_${integrity.status}_${JSON.stringify(integrity.body)}`);
@@ -57,12 +61,12 @@ async function main() {
 
   for(let i=0;i<10;i++) {
     const w=await rpc(jwt,'api_d2','audit_recent',{p_tenant_id:TENANT_A,p_limit:50});
-    assert(w.ok,`ADMIN_WARMUP_FAILED_${w.status}`);
+    assert(w.ok,`ADMIN_WARMUP_FAILED_${w.status}_${JSON.stringify(w.body)}`);
   }
   const admin=[];
   for(let i=0;i<120;i++) {
     const r=await rpc(jwt,'api_d2','audit_recent',{p_tenant_id:TENANT_A,p_limit:50});
-    assert(r.ok,`ADMIN_SAMPLE_FAILED_${r.status}`);
+    assert(r.ok,`ADMIN_SAMPLE_FAILED_${r.status}_${JSON.stringify(r.body)}`);
     admin.push(r.ms);
   }
   const adminP95=pctl(admin,95);
@@ -70,12 +74,12 @@ async function main() {
 
   for(let i=0;i<10;i++) {
     const w=await rpc(jwt,'api_d2','audit_search_probe',{p_tenant_id:TENANT_A,p_query:'needle',p_limit:50,p_offset:(i%3)*50});
-    assert(w.ok,`SEARCH_WARMUP_FAILED_${w.status}`);
+    assert(w.ok,`SEARCH_WARMUP_FAILED_${w.status}_${JSON.stringify(w.body)}`);
   }
   const search=[];
   for(let i=0;i<120;i++) {
     const r=await rpc(jwt,'api_d2','audit_search_probe',{p_tenant_id:TENANT_A,p_query:'needle',p_limit:50,p_offset:(i%5)*50});
-    assert(r.ok,`SEARCH_SAMPLE_FAILED_${r.status}`);
+    assert(r.ok,`SEARCH_SAMPLE_FAILED_${r.status}_${JSON.stringify(r.body)}`);
     assert(Array.isArray(r.body)&&r.body.length<=50,'SEARCH_PAGINATION_LIMIT_BROKEN');
     search.push(r.ms);
   }
@@ -109,9 +113,10 @@ async function main() {
     status:'GOVERNANCE_WAVE_D_PERFORMANCE_PASS',
     isolated:true,
     tenant:TENANT_A,
+    validation_rbac:{role:'read_only_executive',permission:'audit.read',mutation_capability:false},
     audit_integrity:{update_blocked:ir.update_blocked,delete_blocked:ir.delete_blocked,row_intact:ir.row_intact,event_count:Number(ir.event_count),chained_count:Number(ir.chained_count),chain_head:ir.chain_head,chain_head_repeat:ir.chain_head_repeat,chain_reproducible:ir.chain_reproducible},
     admin:{samples:admin.length,p50_ms:pctl(admin,50),p95_ms:adminP95,threshold_ms:800},
-    search:{samples:search.length,p50_ms:pctl(search,50),p95_ms:searchP95,threshold_ms:800,pagination:'limit<=50 + offset exercised'},
+    search:{samples:search.length,p50_ms:pctl(search,50),p95_ms:searchP95,threshold_ms:800,pagination:'limit<=50 + offset exercised',surface:'validation audit search probe; not generic launch search'},
     load:{requests:total,concurrency,error_rate_pct:errorRate,p50_ms:pctl(loadTimes,50),p95_ms:pctl(loadTimes,95),elapsed_ms:Number(elapsed.toFixed(2)),throughput_rps:Number((total/(elapsed/1000)).toFixed(2))}
   };
   const line=JSON.stringify(result);
