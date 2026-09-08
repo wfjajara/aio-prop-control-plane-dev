@@ -17,7 +17,7 @@
 - Workflow run `34174742294`, attempt 2, exact head `a856139f...`: exact-head checkout PASS, install PASS, Production-equivalent build PASS, isolated server PASS; authenticated bind/role/audit/admin/search flow advanced through the sequential gates and then failed closed at `LOAD_ERROR_RATE_GATE_FAILED`.
 - Because the exact-head Wave E workflow did not complete PASS, no new top-level D10 gate is promoted in this freeze.
 - Evidence artifact from attempt 2: id `10036913413`, digest `sha256:6879b4c11ae8014fdb4eced26858fefc9fd7fd977f772196eb66ecbc05c06f34`.
-- This matrix-only freeze occurs after the tested code head. It does not reinterpret the failed workflow as a PASS and requires a fresh exact-head run after any subsequent code/runtime change before future promotion.
+- Matrix-only commits after `a856139f...` do not reinterpret the failed workflow as a PASS. Any future promotion requires a fresh exact-head run on the then-current branch head after diagnostic/runtime changes.
 
 ## Targeted gate status after Wave E
 
