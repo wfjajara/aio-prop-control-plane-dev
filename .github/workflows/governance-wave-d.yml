@@ -1,0 +1,99 @@
+name: Governance Wave D Controls
+
+on:
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NEON_AUTH_BASE_URL: https://ep-autumn-scene-acr8ppar.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth
+  NEON_DATA_API_URL: https://ep-autumn-scene-acr8ppar.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1
+  AIO_GOVERNANCE_TEST_MODE: '1'
+  AIO_E2E_BASE_URL: http://localhost:3000
+  AIO_ALERT_WEBHOOK_URL: http://127.0.0.1:4100/alerts
+  AIO_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+
+jobs:
+  governance-wave-d:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout exact PR head
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Verify checkout identity
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "${AIO_COMMIT_SHA}"
+          printf '%s\n' "GOVERNANCE_WAVE_D_EXACT_HEAD=${AIO_COMMIT_SHA}"
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install exactly from tracked lockfile
+        run: npm ci --ignore-scripts --no-fund
+
+      - name: Query N+1 and pagination review
+        run: node scripts/governance-wave-d-query-review.mjs | tee /tmp/wave-d-query-review.log
+
+      - name: Production build
+        run: npm run build
+
+      - name: Start isolated production-equivalent server
+        run: |
+          AIO_VALIDATION_HEAD_SHA="${AIO_COMMIT_SHA}" VERCEL_ENV=production PORT=3000 npm start > /tmp/wave-d-server.log 2>&1 &
+          echo $! > /tmp/wave-d-server.pid
+          for i in $(seq 1 60); do
+            if curl -fsS http://localhost:3000/api/health/live >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/wave-d-server.log
+          exit 1
+
+      - name: Audit integrity admin search and load baseline
+        run: node scripts/governance-wave-d-performance.mjs | tee /tmp/wave-d-performance.log
+
+      - name: Synthetic SLO alert and paging readback
+        run: node scripts/governance-wave-c-incident-test.mjs | tee /tmp/wave-d-synthetic-slo.log
+
+      - name: Observability SLO dashboard contract readback
+        run: node scripts/governance-wave-d-observability.mjs | tee /tmp/wave-d-observability.log
+
+      - name: Exact-head normal canary
+        run: |
+          node - <<'NODE' | tee /tmp/wave-d-normal-canary.log
+          const r=await fetch('http://localhost:3000/api/ops/canary?samples=10',{cache:'no-store'});
+          const d=await r.json();
+          if(!r.ok||d.status!=='CANARY_PASS'||d.commit_sha!==process.env.AIO_COMMIT_SHA){console.error(JSON.stringify(d));process.exit(1)}
+          console.log(JSON.stringify({status:'GOVERNANCE_WAVE_D_NORMAL_CANARY_PASS',availability_pct:d.availability_pct,error_rate_pct:d.error_rate_pct,p95_ms:d.p95_ms,commit_sha:d.commit_sha,correlation_id:d.correlation_id}));
+          NODE
+
+      - name: Collect Wave D evidence
+        if: always()
+        run: |
+          mkdir -p /tmp/governance-wave-d-evidence
+          cp /tmp/wave-d-query-review.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          cp /tmp/wave-d-performance.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          cp /tmp/wave-d-synthetic-slo.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          cp /tmp/wave-d-observability.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          cp /tmp/wave-d-normal-canary.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          cp /tmp/wave-d-server.log /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          cp governance/observability-slo-dashboard-contract-wave-d.json /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          cp governance/sql/governance-wave-d-audit-search-probes.sql /tmp/governance-wave-d-evidence/ 2>/dev/null || true
+          printf '%s\n' "event=${GITHUB_EVENT_NAME}" "head_sha=${AIO_COMMIT_SHA}" "checkout_sha=$(git rev-parse HEAD)" "github_merge_sha=${GITHUB_SHA}" "isolated_branch=br-purple-wave-acpk2ife" "isolated_auth=${NEON_AUTH_BASE_URL}" "isolated_data_api=${NEON_DATA_API_URL}" > /tmp/governance-wave-d-evidence/meta.txt
+
+      - name: Upload Wave D evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: governance-wave-d-evidence-${{ github.run_id }}
+          path: /tmp/governance-wave-d-evidence
+          retention-days: 14
