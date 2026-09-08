@@ -8,6 +8,8 @@ const AUTH_BASE = process.env.NEON_AUTH_BASE_URL || "https://ep-odd-queen-ac6cph
 const DATA_API_URL = process.env.NEON_DATA_API_URL || "https://ep-odd-queen-ac6cph0i.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1";
 const GET_RESOURCES = new Set(["capability_contracts", "api_contract_registry", "decision_pro_entitlements"]);
 const RPC_RESOURCES = new Set(["session_context", "cockpit_profile_get", "cockpit_profile_put", "passport_append", "outcome_append", "lifecycle_append"]);
+const DEFAULT_PAGE_LIMIT = 100;
+const MAX_PAGE_LIMIT = 200;
 if (process.env.AIO_GOVERNANCE_TEST_MODE === '1') RPC_RESOURCES.add('preview_test_bind_tenant');
 
 function headers(extra = {}) {
@@ -26,6 +28,14 @@ function sessionSubject(request) {
   const cookie = request.headers.get("cookie") || "";
   if (!cookie) return "unauthenticated";
   return `session:${crypto.createHash("sha256").update(cookie).digest("hex").slice(0, 32)}`;
+}
+
+function paginatedSearch(search = "") {
+  const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
+  const raw = Number.parseInt(params.get("limit") || String(DEFAULT_PAGE_LIMIT), 10);
+  const limit = Number.isFinite(raw) && raw > 0 ? Math.min(raw, MAX_PAGE_LIMIT) : DEFAULT_PAGE_LIMIT;
+  params.set("limit", String(limit));
+  return `?${params.toString()}`;
 }
 
 async function sessionJwt(request) {
@@ -50,7 +60,7 @@ async function dataApi(jwt, resource, method, bodyText, search = "") {
   const isRpc = method === "POST" && RPC_RESOURCES.has(resource);
   if (!isGet && !isRpc) return { allowed: false, response: json({ status: "RESOURCE_NOT_ALLOWED", fail_closed: true, resource }, 404) };
   const url = isGet
-    ? `${DATA_API_URL}/${encodeURIComponent(resource)}${search}`
+    ? `${DATA_API_URL}/${encodeURIComponent(resource)}${paginatedSearch(search)}`
     : `${DATA_API_URL}/rpc/${encodeURIComponent(resource)}`;
   const h = {
     authorization: `Bearer ${jwt}`,
