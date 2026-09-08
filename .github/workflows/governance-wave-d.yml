@@ -12,9 +12,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # Wave C Auth issuer was already proven with real Better Auth JWTs. Wave D keeps
-  # all data/RPC execution on its own isolated child Data API; no Production target.
-  NEON_AUTH_BASE_URL: https://ep-winter-morning-acam5jxe.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth
+  # Wave D uses a coherent isolated trust boundary: its Better Auth issuer and
+  # its Data API belong to the same Neon child branch. No Production target.
+  NEON_AUTH_BASE_URL: https://ep-autumn-scene-acr8ppar.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth
   NEON_DATA_API_URL: https://ep-autumn-scene-acr8ppar.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1
   AIO_GOVERNANCE_TEST_MODE: '1'
   AIO_E2E_BASE_URL: http://localhost:3000
@@ -107,7 +107,7 @@ jobs:
           cp governance/observability-slo-dashboard-contract-wave-d.json /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp governance/sql/governance-wave-d-audit-search-probes.sql /tmp/governance-wave-d-evidence/ 2>/dev/null || true
           cp governance/sql/governance-wave-f1-validation-fixture.sql /tmp/governance-wave-d-evidence/ 2>/dev/null || true
-          printf '%s\n' "event=${GITHUB_EVENT_NAME}" "head_sha=${AIO_COMMIT_SHA}" "checkout_sha=$(git rev-parse HEAD)" "github_merge_sha=${GITHUB_SHA}" "isolated_branch=br-purple-wave-acpk2ife" "auth_issuer=wave-c-validated" "isolated_auth=${NEON_AUTH_BASE_URL}" "isolated_data_api=${NEON_DATA_API_URL}" > /tmp/governance-wave-d-evidence/meta.txt
+          printf '%s\n' "event=${GITHUB_EVENT_NAME}" "head_sha=${AIO_COMMIT_SHA}" "checkout_sha=$(git rev-parse HEAD)" "github_merge_sha=${GITHUB_SHA}" "isolated_branch=br-purple-wave-acpk2ife" "auth_issuer=wave-d-coherent" "isolated_auth=${NEON_AUTH_BASE_URL}" "isolated_data_api=${NEON_DATA_API_URL}" > /tmp/governance-wave-d-evidence/meta.txt
 
       - name: Upload Wave D evidence
         if: always()
