@@ -18,6 +18,7 @@ on:
       - 'scripts/tiny-workers-multi-jurisdiction-registry-cohort.mjs'
       - 'scripts/tiny-workers-full-mesh-live-benchmark.mjs'
       - 'scripts/tiny-workers-end-to-end-stress-benchmark.mjs'
+      - 'scripts/tiny-workers-adaptive-policy-measurement-calibration.mjs'
       - 'scripts/tiny-workers-adaptive-execution-policy-canary.mjs'
       - 'docs/architecture/aio-research-performance-standard-v1.md'
       - '.github/workflows/tiny-workers-mvp.yml'
@@ -70,6 +71,9 @@ jobs:
 
       - name: End-to-end stress benchmark gate
         run: node scripts/tiny-workers-end-to-end-stress-benchmark.mjs
+
+      - name: Adaptive policy measurement calibration gate
+        run: node scripts/tiny-workers-adaptive-policy-measurement-calibration.mjs
 
       - name: Adaptive execution policy canary gate
         run: node scripts/tiny-workers-adaptive-execution-policy-canary.mjs
