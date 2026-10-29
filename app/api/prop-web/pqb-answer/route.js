@@ -1,4 +1,5 @@
 import { buildPqbAnswer } from "../../../../lib/pqb-answer-surface";
+import { GET as readCanonicalManifest } from "../manifest/route";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -11,8 +12,11 @@ const ALIAS_OVERRIDES = Object.freeze({
 
 function publicHeaders(){return {"cache-control":"no-store, no-cache, must-revalidate, proxy-revalidate","access-control-allow-origin":"*","access-control-allow-methods":"GET, POST, OPTIONS","access-control-allow-headers":"content-type"};}
 async function canonicalManifest(origin){
-  const res=await fetch(`${origin}/api/prop-web/manifest`,{cache:"no-store",headers:{"x-aio-answer-surface":"pqb-v2"}});
-  const text=await res.text();
+  // Invoke the same-origin handler in-process. A protected Preview must not
+  // depend on an unauthenticated HTTP self-fetch to read its own manifest.
+  const request = new Request(`${origin}/api/prop-web/manifest`, { method:"GET", headers:{"x-aio-answer-surface":"pqb-v2"} });
+  const res = await readCanonicalManifest(request);
+  const text = await res.text();
   let data; try{data=JSON.parse(text);}catch{data={status:"STATUS_UNAVAILABLE",reason:"MANIFEST_INVALID_JSON"};}
   if(!res.ok) return {...data,status:data?.status||"STATUS_UNAVAILABLE"};
   return data;
