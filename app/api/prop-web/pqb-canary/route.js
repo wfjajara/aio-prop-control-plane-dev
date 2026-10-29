@@ -6,16 +6,19 @@ export const dynamic="force-dynamic";
 const EXPECTED=Object.freeze({
 "PQB-Q001":["PQP-001","READY_NOW","I001","DIRECT_CANONICAL"],"PQB-Q015":["PQP-002","READY_NOW","I001","DIRECT_CANONICAL"],"PQB-Q11A":["PQP-003","PARTIAL","I032","COMPOSITE_CANONICAL"],"PQB-Q039":["PQP-004","PARTIAL","I019","DIRECT_CANONICAL"],"PQB-Q043":["PQP-005","RESEARCH_REQUIRED","I018","DIRECT_CANONICAL"],"PQB-Q050":["PQP-006","PARTIAL","I022","COMPOSITE_CANONICAL"],"PQB-Q071":["PQP-007","PARTIAL","I018","DIRECT_CANONICAL"],"PQB-Q072":["PQP-008","PARTIAL","BENCHMARK_NATIVE","BENCHMARK_NATIVE_NO_CANONICAL_EQUIVALENT"],"PQB-Q074":["PQP-009","READY_NOW","BENCHMARK_NATIVE","BENCHMARK_NATIVE_NO_CANONICAL_EQUIVALENT"],"PQB-Q076":["PQP-010","READY_NOW","I032","COMPOSITE_CANONICAL"],"PQB-Q078":["PQP-011","RESEARCH_REQUIRED","I032","COMPOSITE_CANONICAL"],"PQB-Q092":["PQP-012","READY_NOW","BENCHMARK_NATIVE","BENCHMARK_NATIVE_NO_CANONICAL_EQUIVALENT"],"PQB-Q093":["PQP-013","PARTIAL","I031","COMPOSITE_CANONICAL"],"PQB-Q094":["PQP-014","READY_NOW","I033","DIRECT_CANONICAL"],"PQB-Q098":["PQP-015","READY_NOW","BENCHMARK_NATIVE","BENCHMARK_NATIVE_NO_CANONICAL_EQUIVALENT"]});
 
-async function timedJson(url){const t=performance.now();try{const r=await fetch(url,{cache:"no-store",headers:{"x-aio-pqb-canary":"v1"}});const text=await r.text();let data;try{data=JSON.parse(text);}catch{data={raw:text}};return {ok:r.ok,status:r.status,latency_ms:Number((performance.now()-t).toFixed(2)),data};}catch(e){return {ok:false,status:0,latency_ms:Number((performance.now()-t).toFixed(2)),data:{reason:String(e?.message||e)}};}}
-async function timedHtml(url){const t=performance.now();try{const r=await fetch(url,{cache:"no-store",headers:{"x-aio-pqb-canary":"v1"}});const text=await r.text();return {ok:r.ok,status:r.status,latency_ms:Number((performance.now()-t).toFixed(2)),text};}catch(e){return {ok:false,status:0,latency_ms:Number((performance.now()-t).toFixed(2)),text:String(e?.message||e)};}}
+async function timedJson(url,cookie){const t=performance.now();try{const headers={"x-aio-pqb-canary":"v1"};if(cookie)headers.cookie=cookie;const r=await fetch(url,{cache:"no-store",headers});const text=await r.text();let data;try{data=JSON.parse(text);}catch{data={raw:text}};return {ok:r.ok,status:r.status,latency_ms:Number((performance.now()-t).toFixed(2)),data};}catch(e){return {ok:false,status:0,latency_ms:Number((performance.now()-t).toFixed(2)),data:{reason:String(e?.message||e)}};}}
+async function timedHtml(url,cookie){const t=performance.now();try{const headers={"x-aio-pqb-canary":"v1"};if(cookie)headers.cookie=cookie;const r=await fetch(url,{cache:"no-store",headers});const text=await r.text();return {ok:r.ok,status:r.status,latency_ms:Number((performance.now()-t).toFixed(2)),text};}catch(e){return {ok:false,status:0,latency_ms:Number((performance.now()-t).toFixed(2)),text:String(e?.message||e)};}}
 function pct(arr,p){if(!arr.length)return null;const s=[...arr].sort((a,b)=>a-b);const i=Math.min(s.length-1,Math.max(0,Math.ceil((p/100)*s.length)-1));return s[i];}
 export async function GET(request){
   const origin=new URL(request.url).origin;
+  // Forward the caller's same-origin session cookie so protected Preview
+  // self-fetches exercise the app instead of the Vercel login interstitial.
+  const cookie=request.headers.get("cookie")||"";
   const rows=[];
   for(const id of CANARY_CASE_IDS){
     const [expectedPilot,expectedReadiness,expectedIntent,expectedAlias]=EXPECTED[id];
-    const api=await timedJson(`${origin}/api/prop-web/pqb-answer?q=${encodeURIComponent(id)}`);
-    const page=await timedHtml(`${origin}/?pqb=${encodeURIComponent(id)}`);
+    const api=await timedJson(`${origin}/api/prop-web/pqb-answer?q=${encodeURIComponent(id)}`,cookie);
+    const page=await timedHtml(`${origin}/?pqb=${encodeURIComponent(id)}`,cookie);
     const a=api.data||{};
     const expectedPartial=PARTIAL_CASE_IDS.includes(id), expectedResearch=RESEARCH_CASE_IDS.includes(id);
     const routingOk=a.pilot_case_id===expectedPilot&&a.readiness===expectedReadiness&&a.intent===expectedIntent&&a.alias_class===expectedAlias;
