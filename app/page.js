@@ -1,5 +1,6 @@
 import { headers } from "next/headers";
 import { GET as runWave2AuthClosure } from "./api/wave2-auth-closure/route";
+import { GET as runPqbAnswer } from "./api/prop-web/pqb-answer/route";
 
 export const dynamic = "force-dynamic";
 
@@ -14,7 +15,10 @@ async function loadPqbAnswer(q) {
   const origin = await currentOrigin();
   if (!origin) return { status:"ANSWER_HOLD", readiness:"PARTIAL", answer_text:"Origin indisponível; resposta bloqueada em fail-closed.", epistemic_claims:[], provenance_refs:[], blocker:"ORIGIN_UNAVAILABLE", next_evidence:"Revalidar o Preview runtime." };
   try {
-    const res = await fetch(`${origin}/api/prop-web/pqb-answer?q=${encodeURIComponent(q)}`, { cache:"no-store", headers:{"x-aio-prop-web-render":"pqb-v2"} });
+    // Call the API handler in-process. Server-side HTTP self-fetches can be
+    // intercepted by Vercel Deployment Protection and return an auth page.
+    const request = new Request(`${origin}/api/prop-web/pqb-answer?q=${encodeURIComponent(q)}`, { method:"GET", headers:{"x-aio-prop-web-render":"pqb-v2"} });
+    const res = await runPqbAnswer(request);
     const data = await res.json();
     return { ...data, _http_ok:res.ok, _http_status:res.status };
   } catch (error) {
