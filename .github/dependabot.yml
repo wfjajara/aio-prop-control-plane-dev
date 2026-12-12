@@ -1,0 +1,29 @@
+version: 2
+updates:
+  # Produto: Next/react da raiz (PR #12 bump next pendente de triagem).
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+  # Snapshot do framework vendorizado (ver docs/operations/aiox-runtime.md).
+  - package-ecosystem: "npm"
+    directory: "/.aiox-core"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3
+  # Ferramenta de diagnostico local com lockfile proprio (escopo vendor).
+  - package-ecosystem: "npm"
+    directory: "/.aiox-core/scripts/diagnostics/health-dashboard"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 5
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    open-pull-requests-limit: 3

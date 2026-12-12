@@ -1,7 +1,9 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const AUTH_BASE = "https://ep-odd-queen-ac6cph0i.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth";
+// Transitional (2026-12-12): env override added; hardcoded preview fallback kept
+// until Vercel env is confirmed — Fase 1 makes this fail-fast (see docs/architecture).
+const AUTH_BASE = process.env.NEON_AUTH_BASE_URL || "https://ep-odd-queen-ac6cph0i.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth";
 const DATA_API_URL = process.env.NEON_DATA_API_URL || "https://ep-odd-queen-ac6cph0i.apirest.sa-east-1.aws.neon.tech/aio_prop_control_dev/rest/v1";
 const GET_RESOURCES = new Set(["capability_contracts", "api_contract_registry", "decision_pro_entitlements"]);
 const RPC_RESOURCES = new Set(["session_context", "cockpit_profile_get", "cockpit_profile_put", "passport_append", "outcome_append", "lifecycle_append"]);

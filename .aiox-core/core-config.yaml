@@ -64,7 +64,7 @@ mcp:
   enabled: true
   configLocation: .claude/mcp.json
   docker_mcp:
-    enabled: true
+    enabled: false  # disabled 2026-12-12: no Docker MCP in this Windows env
     gateway:
       transport: http
       url: http://localhost:8080/mcp
@@ -210,7 +210,7 @@ github:
   semantic_release:
     enabled: true
 coderabbit_integration:
-  enabled: true
+  enabled: false  # disabled 2026-12-12: no WSL/CodeRabbit in this Windows env
   installation_mode: wsl
   wsl_config:
     distribution: Ubuntu

@@ -13,18 +13,27 @@ on:
       - 'app/page.js'
       - 'package.json'
 
+permissions:
+  contents: read
+
+concurrency:
+  group: wave2-auth-e2e-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   auth-e2e:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     env:
       VERCEL_ENV: preview
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '24'
-      - run: npm install
+          node-version-file: ".nvmrc"
+      - run: npm ci
       - name: Production dependency security gate
         run: |
           npm ls next --depth=0
@@ -40,12 +49,14 @@ jobs:
           done
           cat /tmp/aio-wave2-next.log
           exit 1
-      - name: Execute governed Wave2 auth closure
+      # Fase 0 (2026-12-12): scaffold endpoint removed from production code.
+      # This workflow now asserts it stays absent (404). The standalone
+      # diagnosis path is scripts/wave2-browser-e2e.mjs (not a shipped route).
+      - name: Assert scaffold closure endpoint is not shipped
         run: |
-          status=$(curl -sS -o /tmp/wave2-result.json -w '%{http_code}' http://127.0.0.1:3000/api/wave2-auth-closure)
-          cat /tmp/wave2-result.json
-          test "$status" = "200"
-          node -e 'const fs=require("fs"); const r=JSON.parse(fs.readFileSync("/tmp/wave2-result.json","utf8")); const gates=r.gates||{}; const ok=r.status==="PC_WAVE2_AUTH_CLOSURE_4_OF_4_PASS" && r.sessions?.distinct===true && r.sessions?.count===2 && r.tenant_bind?.a===true && r.tenant_bind?.b===true && Object.values(gates).length===4 && Object.values(gates).every(Boolean) && r.fail_closed===false && r.a3==="NOT_STARTED"; if(!ok){console.error("WAVE2_E2E_ASSERTION_FAILED",r); process.exit(1)} console.log("WAVE2_E2E_ASSERTION_PASS", JSON.stringify({status:r.status,run_id:r.run_id,gates:r.gates,sessions:r.sessions,tenant_bind:r.tenant_bind,a3:r.a3}))'
+          status=$(curl -sS -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/api/wave2-auth-closure)
+          echo "closure endpoint status=$status (expected 404)"
+          test "$status" = "404"
       - name: Show app log on failure
         if: failure()
         run: cat /tmp/aio-wave2-next.log || true

@@ -20,6 +20,15 @@ test('Next.js app skeleton is present', () => {
   assert.ok(existsSync(path.join(root, 'app', 'api', 'health')), 'app/api/health route missing');
 });
 
+test('scaffold closure endpoint stays removed (Fase 0, 2026-12-12)', () => {
+  assert.ok(
+    !existsSync(path.join(root, 'app', 'api', 'wave2-auth-closure', 'route.js')),
+    'app/api/wave2-auth-closure must not ship in production code',
+  );
+  const page = readFileSync(path.join(root, 'app', 'page.js'), 'utf8');
+  assert.ok(!page.includes('wave2-auth-closure'), 'app/page.js must not reference the closure scaffold');
+});
+
 test('AIOX runtime manifest is installed', () => {
   assert.ok(
     existsSync(path.join(root, '.aiox-core', 'install-manifest.yaml')),

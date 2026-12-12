@@ -1,2 +1,0 @@
-Wave2 Auth Closure refresh after Neon Data API -> managed Neon Auth JWKS association.
-A3 remains NOT_STARTED.

@@ -1,7 +1,9 @@
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const AUTH_BASE = "https://ep-odd-queen-ac6cph0i.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth";
+// Transitional (2026-12-12): env override added; hardcoded preview fallback kept
+// until Vercel env is confirmed — Fase 1 makes this fail-fast (see docs/architecture).
+const AUTH_BASE = process.env.NEON_AUTH_BASE_URL || "https://ep-odd-queen-ac6cph0i.neonauth.sa-east-1.aws.neon.tech/aio_prop_auth_preview/auth";
 
 function passthroughHeaders(request) {
   const headers = new Headers();
