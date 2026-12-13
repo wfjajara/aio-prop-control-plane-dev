@@ -18,7 +18,8 @@ function run(cmd, args, opts = {}) {
   return { status: r.status ?? 1, stdout: r.stdout || "", stderr: r.stderr || "" };
 }
 
-// 1) required files (P1 standard surface)
+// 1) required files (P1 standard surface). Workflows wave2-* ficam FORA do
+//    required: dormentes em main (disparam so em pc-wave2-frontend-cutover-v1).
 const required = [
   "README.md",
   "package.json",
@@ -43,7 +44,6 @@ const required = [
   "docs/architecture/ARCHITECTURE.md",
   ".github/workflows/ci.yml",
   ".github/workflows/prc-wave1-browser-e2e.yml",
-  ".github/workflows/wave2-auth-e2e.yml",
   ".github/dependabot.yml",
 ];
 for (const rel of required) ok(`exists ${rel}`, fs.existsSync(path.join(root, rel)));

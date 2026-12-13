@@ -5,29 +5,9 @@ on:
   push:
     branches:
       - main
-    paths:
-      - "app/**"
-      - "public/**"
-      - "scripts/**"
-      - "tests/**"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/ci.yml"
-      - ".github/workflows/prc-wave1-browser-e2e.yml"
-      - ".github/workflows/wave2-auth-e2e.yml"
   pull_request:
     branches:
       - main
-    paths:
-      - "app/**"
-      - "public/**"
-      - "scripts/**"
-      - "tests/**"
-      - "package.json"
-      - "package-lock.json"
-      - ".github/workflows/ci.yml"
-      - ".github/workflows/prc-wave1-browser-e2e.yml"
-      - ".github/workflows/wave2-auth-e2e.yml"
 
 permissions:
   contents: read

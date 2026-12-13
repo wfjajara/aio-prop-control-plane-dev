@@ -39,3 +39,4 @@ npm run build             # build Next (passo separado; nao faz parte do verify)
 - Workflows Wave2 (`wave2-auth-diagnose`, `wave2-browser-e2e`, `wave2-auth-e2e`)
   disparam apenas na branch `pc-wave2-frontend-cutover-v1` (inexistente) ou por
   dispatch manual — dormentes em `main`; destino decidido na Fase 3.
+- 2026-12-13 (organizacao repo-a-repo): CI remota executou runs em `main` (supera o registro de billing acima): success `49066484292` (PR #38, react 19.3.1) e `49065576410` (PR #32, actions); failure `49065848702` (PR #12) e `49065860971` (PR #40). Estado honesto: nem toda run esta verde — nao reportar "CI verde" sem run observada no commit. Gate local endurecido: required sem o workflow wave2 dormente e `ci.yml` sem filtro `paths:`.

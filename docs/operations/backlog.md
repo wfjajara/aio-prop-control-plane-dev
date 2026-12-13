@@ -27,6 +27,27 @@ Criado pelo ciclo diario `repo-maintainer` em 2026-12-12 (correcao documental se
 - **Decisoes CEO:** billing/plano; destino dos workflows dormentes/fantasmas; branch orfa `pqb-v2...` (14 commits nao merged, PR #7 fechado sem merge — nao deletar sem decisao); drafts #10/#11; contrato LOCAL_ONLY do cliente a2 (401/503 retornam `ok:true`); canal de reporte em SECURITY.md.
 - **Higiene:** headers de seguranca/CSP no `next.config`; CORS `*` nas rotas publicas; canary publico com `samples` ate 20 (amplificacao); worktree `remora` (BAIXA, ja registrada).
 
+## Adendo 2026-12-13 (organizacao repo-a-repo)
+
+- **Aplicado P1**: `scripts/verify.mjs` nao exige mais o workflow dormente
+  `wave2-auth-e2e.yml` no required (os `wave2-*` disparam so em
+  `pc-wave2-frontend-cutover-v1`, inexistente; em `main` valem `ci.yml` +
+  `prc-wave1-browser-e2e.yml`). Filtro `paths:` removido do `ci.yml`
+  (push e PR) — o gate roda em todo push/PR para `main`.
+- **Aplicado P4**: dependabot npm com grupo `react` (`react` + `react-dom`
+  no mesmo PR).
+- **Aplicado P6**: `scripts/README.md` separa o gate (`verify.mjs`) dos
+  diagnosticos/e2e dirigidos por workflow.
+- **P2 evidencia CI (runs observadas em main, 2026-12-13)**: PR #12
+  (dependabot next) mergeado, run `49065848702` **failure**; PR #40
+  (react-dom), run `49065860971` **failure**; PR #38 (react 19.3.1), run
+  `49066484292` success; PR #32 (actions), run `49065576410` success.
+  Nao afirmar "CI verde" na main: ha failures observados (causas nao
+  investigadas nesta rodada). React esta em 19.3.1 no `package.json`.
+- **P3 registrado (nao aplicado)**: alinhar `engines.node` de `>=20` para
+  `>=24.0.0` (pin do `.nvmrc`/CI = 24). Pre-condicao: confirmar runtime
+  Node >=24 na Vercel antes de subir o piso; ate la manter `>=20`.
+
 ## Baseline
 
 - 2026-12-12: inspecao + `npm test` (smoke gate) executado neste ciclo apos a mudanca documental; ver relatorio diario no playbook. Nenhuma logica de produto alterada.
