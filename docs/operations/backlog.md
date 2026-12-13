@@ -51,3 +51,9 @@ Criado pelo ciclo diario `repo-maintainer` em 2026-12-12 (correcao documental se
 ## Baseline
 
 - 2026-12-12: inspecao + `npm test` (smoke gate) executado neste ciclo apos a mudanca documental; ver relatorio diario no playbook. Nenhuma logica de produto alterada.
+
+## Registro 2026-12-13 (onda estate - manutencao)
+
+- [x] **Secret scanning + push protection + Dependabot security updates habilitados** no GitHub (security_and_analysis = enabled nos tres) e Dependabot alerts ativados - ver padrao em aio-setup-playbook/aiox/repo-structure-standard.md (secao seguranca de repositorio).
+- [x] **PRs draft obsoletos de 2026-11-27 fechados como superseded** quando aplicavel (conteudo ja incorporado em main); nenhum merge forcado.
+- [x] **Correcoes seguras desta onda** aplicadas e verificadas localmente (verify ALL OK onde existe).
