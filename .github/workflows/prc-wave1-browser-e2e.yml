@@ -93,7 +93,7 @@ jobs:
           printf '%s\n' "event=${{ github.event_name }}" "sha=${{ github.sha }}" > /tmp/prc-artifact/meta.txt
       - name: Upload diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: prc-wave1-diagnostics-${{ github.run_id }}
           path: /tmp/prc-artifact
