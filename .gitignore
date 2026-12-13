@@ -47,3 +47,11 @@ Thumbs.db
 .aiox-core/local/
 .claude/settings.local.json
 .aiox/install-log.txt
+
+# Personal/local Claude skills mirrored from the global canonical skills dir.
+# Not part of the framework allowlist in validate-claude-integration.js; local only.
+.claude/skills/orca-*/
+.claude/skills/orchestration/
+.claude/skills/repo-maintainer/
+.claude/skills/source-command-*/
+.claude/skills/wsl-xrdp-desktop/
