@@ -33,7 +33,7 @@ async function sessionJwt(request) {
     if (!upstream.ok || !jwt) return { ok: false, status: 401, reason: "SESSION_INVALID_OR_EXPIRED" };
     return { ok: true, jwt };
   } catch (error) {
-    return { ok: false, status: 503, reason: String(error?.message || error) };
+    return { ok: false, status: 503, reason: "AUTH_SERVICE_UNAVAILABLE" };
   }
 }
 
@@ -106,7 +106,7 @@ async function forward(request, resource, method) {
       headers: headers({ "x-aio-a2-session-proxy": "http-only-session-v1" })
     });
   } catch (error) {
-    return json({ status: "BACKEND_UNAVAILABLE", fail_closed: true, resource, reason: String(error?.message || error) }, 503);
+    return json({ status: "BACKEND_UNAVAILABLE", fail_closed: true, resource, reason: "FETCH_FAILED" }, 503);
   }
 }
 

@@ -19,7 +19,7 @@ Criado pelo ciclo diario `repo-maintainer` em 2026-12-12 (correcao documental se
 
 ## Revisao multi-lente 2026-12-12 (raio-x)
 
-- Inventario/auditoria/revisao completos em `docs/reports/REVIEW-2026-12-12-INVENTORY-AUDIT.md`; plano de arquitetura (Opcoes 1/2/3, fases 0-4) em `docs/architecture/ARCHITECTURE.md`.
+- Inventario/auditoria/revisao de 2026-12-12 eram internos e foram removidos da arvore publica (`bdbe7aa`); plano de arquitetura (Opcoes 1/2/3, fases 0-4) vigente em `docs/architecture/ARCHITECTURE.md`.
 - **CRITICA corrigida (Fase 0):** endpoint scaffold `GET /api/wave2-auth-closure` publico criava usuarios/tenants reais no Neon (trava so por `VERCEL_ENV`) — removido junto do ramo `?wave2=` em `app/page.js`, com guard no smoke/verify e assert 404 no `wave2-auth-e2e.yml`. Diagnostico standalone permanece em `scripts/wave2-browser-e2e.mjs`.
 - Corrigido: `.env.example` real (7 vars do app; as 18 genericas nao sao lidas), `NEON_AUTH_BASE_URL` override nas rotas auth (fallback preview transitório), gate local `npm run verify` + `ci.yml` (verify+build), Node 24 pinado (`.nvmrc`), workflows endurecidos (`npm ci`, `persist-credentials: false`, concurrency, runner 24.04, `permissions` no wave2-auth-e2e), `.gitignore` de credenciais/build, `dependabot.yml` agrupado, `core-config.yaml` Windows, README com inventario de endpoints.
 - **ALTA/externa:** billing GitHub — CI hospedado nao executa; protection/secret-scanning 403 no plano free. Fila Dependabot: 16 PRs abertos (#12 `next` 15.5.29 com o critical da raiz; demais vendor/health-dashboard) + drafts #10/#11 divergidos — triagem explicita pendente (majors so com CI executada).
@@ -47,6 +47,49 @@ Criado pelo ciclo diario `repo-maintainer` em 2026-12-12 (correcao documental se
 - **P3 registrado (nao aplicado)**: alinhar `engines.node` de `>=20` para
   `>=24.0.0` (pin do `.nvmrc`/CI = 24). Pre-condicao: confirmar runtime
   Node >=24 na Vercel antes de subir o piso; ate la manter `>=20`.
+
+## Manutencao completa 2026-12-13 (prompt aiox-prompt-manutencao-completa)
+
+Alvo por descoberta automatica: sessao dentro deste repo = somente este repo.
+Revisao multiagente (architect/security, devops/docs; dev/QA refeita no ciclo)
+e lote autonomo aplicado — detalhe e evidencia em
+`docs/reports/maintenance-2026-12-13.md`. Re-baseline de 2026-12-13 (supera
+snapshot de PRs na secao de revisao 2026-12-12): `gh pr list` = 0 abertos,
+`gh issue list` = 0 abertos; `npm audit --omit=dev` (raiz) = 0 vulnerabilidades;
+57 alertas Dependabot abertos (1 critical, 33 high, 20 medium, 3 low) **todos**
+em manifests vendorizados `.aiox-core` (congelados por `ad32442`) — nenhum na raiz.
+
+- [x] **P1 docs/gate**: refs mortas ao relatorio interno removido (`docs/README.md`,
+  backlog) corrigidas; narrativa CI/billing sincronizada com runs observadas
+  (README/CHANGELOG/verification); `verify.mjs` exige `docs/security/README.md` +
+  `scripts/README.md`, inclui security/changelog no guard de encoding e valida
+  que links locais de `docs/README.md` resolvem; `SECURITY.md` nao afirma mais
+  repo privado (repo e publico).
+- [x] **P1 seguranca (lote seguro)**: headers sem CSP em `next.config.mjs`;
+  bridge nao posta estado de sessao para `'*'` pre-aprovacao; proxy auth rejeita
+  segmentos `.`/`..` e codifica cada segmento; respostas de erro dos proxies
+  retornam codigos estaveis em vez de mensagens de erro upstream.
+- [ ] **P0 condicional (CEO/ops)**: confirmar env de producao na Vercel
+  (`NEON_AUTH_BASE_URL`, `NEON_DATA_API_URL`, `NEON_AUTH_JWKS_URL`,
+  `AIO_PROP_BASE_SHEET_ID` em todos os escopos) antes da Fase 1 fail-fast
+  remover os defaults preview hardcoded — remover antes quebra auth prod.
+- [ ] **P1 (CEO)**: allowlist de paths do proxy auth; aperto do tenant-check
+  (`a2-session` so atua com `p_tenant_id` em POST; `a2` bearer sem check —
+  enforcement real e o RLS Neon, Fase 2); CORS `*` em `a2`/`a2/status`/
+  `sync-status`/`ops/canary`; gating do canary publico (contrato de CI);
+  canal privado formal de reporte de vulnerabilidade (SECURITY.md).
+- [ ] **P1/P2 (CEO)**: workflow PRC Wave1 cria signups reais em prod a cada
+  push para main (incl. docs-only) — restringir/dispatch manual e decisao CEO;
+  destino dos workflows wave2 dormentes (Fase 3); triagem de branches remotas
+  antigas e alertas vendorizados (1 por branch/alerta, nunca merge em lote);
+  ignore do major `next` ate validacao; elevar `engines.node` para `>=24`
+  apos confirmar runtime Node >=24 na Vercel (P3 de 2026-12-13 mantido).
+- [ ] **P2 (devops)**: root-cause das runs com failure `49065848702` (PR #12) e
+  `49065860971` (PR #40) — nao afirmar "CI verde" na main ate investigar.
+- Registro: audit multi-repo nao rastreado que estava em `docs/reports/`
+  preservado no playbook (fora desta arvore publica) e ignorado via
+  `.gitignore`; suas afirmacoes sobre este repo (sem `.nvmrc`/CI) estavam
+  materialmente erradas — nao reintroduzir.
 
 ## Baseline
 

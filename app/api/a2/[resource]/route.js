@@ -70,7 +70,7 @@ async function forward(request, resource, method) {
       }
     });
   } catch (error) {
-    return json({ status: "BACKEND_UNAVAILABLE", fail_closed: true, resource, reason: String(error?.message || "FETCH_FAILED") }, 503);
+    return json({ status: "BACKEND_UNAVAILABLE", fail_closed: true, resource, reason: "FETCH_FAILED" }, 503);
   }
 }
 

@@ -15,7 +15,12 @@ function passthroughHeaders(request) {
 }
 
 async function proxy(request, params) {
-  const path = Array.isArray(params?.path) ? params.path.join("/") : "";
+  const segments = Array.isArray(params?.path) ? params.path : [];
+  // Reject traversal segments; encode each segment (2026-12-13 hardening).
+  if (segments.some((s) => s === "." || s === "..")) {
+    return Response.json({ status: "AUTH_PATH_REJECTED", fail_closed: true }, { status: 400, headers: { "cache-control": "no-store" } });
+  }
+  const path = segments.map((s) => encodeURIComponent(s)).join("/");
   const incoming = new URL(request.url);
   const target = `${AUTH_BASE}/${path}${incoming.search}`;
   const method = request.method.toUpperCase();
@@ -44,7 +49,7 @@ async function proxy(request, params) {
     outHeaders.set("x-aio-auth-route", "neon-auth-preview-v1");
     return new Response(await upstream.arrayBuffer(), { status: upstream.status, headers: outHeaders });
   } catch (error) {
-    return Response.json({ status: "AUTH_SERVICE_UNAVAILABLE", fail_closed: true, reason: String(error?.message || error) }, { status: 503, headers: { "cache-control": "no-store" } });
+    return Response.json({ status: "AUTH_SERVICE_UNAVAILABLE", fail_closed: true, reason: "UPSTREAM_UNAVAILABLE" }, { status: 503, headers: { "cache-control": "no-store" } });
   }
 }
 

@@ -23,7 +23,6 @@ secrets.json
 
 # Dependencies (AIOX)
 node_modules/
-node_modules
 
 # Build & Logs (AIOX)
 dist/
@@ -55,3 +54,7 @@ Thumbs.db
 .claude/skills/repo-maintainer/
 .claude/skills/source-command-*/
 .claude/skills/wsl-xrdp-desktop/
+
+# Internal multi-repo audits are kept out of this public tree (bdbe7aa precedent);
+# canonical copies live in the aio-setup-playbook, never committed here.
+docs/reports/repo-audit-*.md

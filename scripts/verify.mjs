@@ -35,6 +35,7 @@ const required = [
   "app/layout.js",
   "app/api/health/live/route.js",
   "scripts/verify.mjs",
+  "scripts/README.md",
   "tests/smoke.test.mjs",
   "docs/README.md",
   "docs/operations/backlog.md",
@@ -42,6 +43,7 @@ const required = [
   "docs/operations/env-baseline.md",
   "docs/operations/aiox-runtime.md",
   "docs/architecture/ARCHITECTURE.md",
+  "docs/security/README.md",
   ".github/workflows/ci.yml",
   ".github/workflows/prc-wave1-browser-e2e.yml",
   ".github/dependabot.yml",
@@ -70,7 +72,20 @@ const livingDocs = [
   "docs/operations/env-baseline.md",
   "docs/operations/aiox-runtime.md",
   "docs/architecture/ARCHITECTURE.md",
+  "docs/security/README.md",
+  "scripts/README.md",
+  "CHANGELOG.md",
 ];
+
+// 3b) docs index links must resolve (2026-12-13: gate passed ALL OK while
+// docs/README.md linked a deliberately removed internal report).
+{
+  const indexPath = path.join(root, "docs", "README.md");
+  const text = fs.existsSync(indexPath) ? fs.readFileSync(indexPath, "utf8") : "";
+  const links = [...text.matchAll(/\]\((?!https?:|#)([^)]+)\)/g)].map((m) => m[1].split("#")[0]);
+  const dead = links.filter((rel) => rel && !fs.existsSync(path.join(root, "docs", rel)));
+  ok("docs/README.md local links resolve", text.length > 0 && dead.length === 0, dead.join(", "));
+}
 for (const rel of livingDocs) {
   const p = path.join(root, rel);
   if (!fs.existsSync(p)) continue;

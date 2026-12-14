@@ -29,6 +29,21 @@ test('scaffold closure endpoint stays removed (Fase 0, 2026-12-12)', () => {
   assert.ok(!page.includes('wave2-auth-closure'), 'app/page.js must not reference the closure scaffold');
 });
 
+test('security hardening guards stay in place (2026-12-13)', () => {
+  const nextConfig = readFileSync(path.join(root, 'next.config.mjs'), 'utf8');
+  for (const header of ['Strict-Transport-Security', 'X-Content-Type-Options', 'X-Frame-Options']) {
+    assert.ok(nextConfig.includes(header), `next.config.mjs must set ${header}`);
+  }
+  const bridge = readFileSync(path.join(root, 'app', 'auth-bridge', 'page.js'), 'utf8');
+  assert.ok(!bridge.includes("|| '*'"), 'auth-bridge must not fall back to postMessage target *');
+  const authRoute = readFileSync(path.join(root, 'app', 'api', 'auth', '[...path]', 'route.js'), 'utf8');
+  assert.ok(authRoute.includes('AUTH_PATH_REJECTED'), 'auth proxy must reject ./.. segments');
+  for (const rel of ['app/api/auth/[...path]/route.js', 'app/api/a2/[resource]/route.js', 'app/api/a2-session/[resource]/route.js']) {
+    const src = readFileSync(path.join(root, rel), 'utf8');
+    assert.ok(!src.includes('String(error?.message'), `${rel} must not leak upstream error messages to clients`);
+  }
+});
+
 test('AIOX runtime manifest is installed', () => {
   assert.ok(
     existsSync(path.join(root, '.aiox-core', 'install-manifest.yaml')),

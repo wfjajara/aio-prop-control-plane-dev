@@ -13,8 +13,8 @@ git history headlines only (no invented backfill).
   2026-12-12 inventory/audit/review report, CHANGELOG, LICENSE,
   .editorconfig/.nvmrc/.gitattributes, `scripts/verify.mjs` local gate,
   `.github/workflows/ci.yml` (verify + build on PR/push to main),
-  `.github/dependabot.yml` (grouped weekly: root, vendored `.aiox-core`,
-  health-dashboard, github-actions). `ci.yml` is new; existing wave
+  `.github/dependabot.yml` (grouped weekly: root + github-actions; vendored
+  `.aiox-core` frozen per `ad32442`). `ci.yml` is new; existing wave
   workflows kept and hardened.
 - Smoke gate + `npm test` entrypoint (commit `fd37e6e`) predates this wave.
 
@@ -37,8 +37,23 @@ git history headlines only (no invented backfill).
   `.vercel/`, `coverage/`, `test-results/`, `playwright-report/`.
 - `core-config.yaml` Windows settings (docker_mcp/coderabbit off).
 
+### Fixed (2026-12-13 maintenance)
+- Security headers in `next.config.mjs` (HSTS, nosniff, Referrer-Policy,
+  X-Frame-Options DENY, Permissions-Policy); CSP pending staging tests.
+- Auth bridge no longer posts session state to `'*'` before manual approval.
+- Auth proxy rejects `.`/`..` path segments and encodes each segment.
+- Proxy error responses return stable reason codes, not upstream messages.
+- Docs: dead link to the internal 2026-12-12 audit (removed in `bdbe7aa`)
+  fixed; CI narrative synced to observed 2026-12-13 runs; `verify.mjs`
+  now requires `docs/security/README.md` + `scripts/README.md` and checks
+  that `docs/README.md` local links resolve.
+
 ### Known limitations (tracked in docs/operations/backlog.md)
-- GitHub Actions does not execute (account billing) — local gate only.
-- Preview Neon defaults still hardcoded (auth/data/JWKS, sheet id).
-- Smoke tests assert existence, not behavior (behavioral = Fase 2).
-- Root `next` has 1 critical audit alert; fix PR #12 in Dependabot triage.
+- Hosted Actions executes on `main` (observed successes and failures on
+  2026-12-13; failed runs #12/#40 causes not yet root-caused) — do not
+  report "CI green" without an observed run on the commit.
+- Preview Neon defaults still hardcoded (auth/data/JWKS, sheet id) — Fase 1
+  pending out-of-repo Vercel env confirmation (CEO/ops decision).
+- Smoke tests assert existence/guards, not behavior (behavioral = Fase 2).
+- Root `next` 15.5.29 / `react`(-dom) 19.3.1 merged (PRs #12/#38/#40);
+  remaining Dependabot alerts are in frozen vendored `.aiox-core` manifests.

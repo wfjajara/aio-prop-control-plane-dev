@@ -10,8 +10,12 @@
 - [Architecture](architecture/ARCHITECTURE.md) — rotas/componentes, opcoes
   avaliadas (1/2/3) e plano em fases (Opcao 1 adotada; Fase 0 aplicada).
 
+## Seguranca
+- [Modelo de seguranca](security/README.md) — enforcement existente; nao confundir com a politica de reporte em `../SECURITY.md`.
+
 ## Reports (historicos, ponto-no-tempo)
-- [Review 2026-12-12 — inventario/auditoria/revisao](reports/REVIEW-2026-12-12-INVENTORY-AUDIT.md)
+- [Manutencao completa 2026-12-13](reports/maintenance-2026-12-13.md)
+- Review 2026-12-12 (inventario/auditoria interna): removido da arvore publica em 2026-12-13 (commit `bdbe7aa`); plano de arquitetura vigente em [Architecture](architecture/ARCHITECTURE.md).
 
 ## Fora de docs/
 - [SECURITY (reporte de vulnerabilidade)](../SECURITY.md) — politica de reporte;

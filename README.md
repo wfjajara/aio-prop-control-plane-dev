@@ -19,9 +19,10 @@ npm run build     # build de producao (passo separado no CI)
 npm start         # serve o build
 ```
 
-O GitHub Actions hospedado nao executa no momento (billing da conta — jobs
-*not started*); o gate valido e o local acima. Nao reporte "CI verde" sem run
-executada. Em clone novo, auth/a2 sobem pelos defaults transitórios de preview
+O GitHub Actions hospedado executa em `main` (runs observadas em 2026-12-13
+com sucesso e failure — ver `docs/operations/verification.md`); o gate local
+acima roda igual ao CI. Nao reporte "CI verde" sem run observada no commit.
+Em clone novo, auth/a2 sobem pelos defaults transitórios de preview
 — defina as variaveis reais (abaixo) antes de qualquer uso serio.
 
 ## Layout

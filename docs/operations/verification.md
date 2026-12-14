@@ -28,8 +28,10 @@ npm run build             # build Next (passo separado; nao faz parte do verify)
   reais no Neon (preview local ou producao via workflow de push), sem cleanup.
   Sao gates de workflow especificos, nao o gate local padrao.
 - Lado Neon/Vercel/Google (env real, JWKS, RLS) — estado externo, nao observavel do repo.
-- CI remota: bloqueada por billing da conta GitHub (jobs not started).
-  Gate valido hoje e o local; nao reportar "CI verde" sem run executada.
+- CI remota: ~~bloqueada por billing da conta GitHub (jobs not started)~~ —
+  **superado em 2026-12-13** pela baseline datada abaixo (l.42): o Actions
+  hospedado executa, com runs de sucesso e de failure registrados.
+  Gate valido segue o local; nao reportar "CI verde" sem run executada.
 
 ## Baseline registrada
 

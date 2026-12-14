@@ -27,9 +27,12 @@ export default function AuthBridgePage() {
   const tenant = useMemo(() => memberships?.[0]?.tenant_id || '', [memberships]);
 
   function post(type, payload = {}) {
+    // Never post to '*' before manual approval (2026-12-13): pre-approval
+    // messages carry session state/memberships. UI updates still happen;
+    // only the opener notification is suppressed until approved.
+    if (!approvedOrigin.current) return;
     const target = openerRef.current || window.opener;
-    const targetOrigin = approvedOrigin.current || '*';
-    if (target) target.postMessage({ type, bridge_version: BRIDGE_VERSION, ...payload }, targetOrigin);
+    if (target) target.postMessage({ type, bridge_version: BRIDGE_VERSION, ...payload }, approvedOrigin.current);
   }
 
   async function refreshSession(notify = true) {
